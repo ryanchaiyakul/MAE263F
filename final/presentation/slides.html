@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MAE 263F Final Project — Two-Way Coupled DLO Manipulation</title>
+<style>
+  :root {
+    --navy: #1B365D;
+    --hydro: #0077B6;
+    --hydro-bg: #E6F4FA;
+    --teal: #009E73;
+    --teal-bg: #E6F7F2;
+    --rigid: #D55E00;
+    --rigid-bg: #FDEEE6;
+    --bg: #F3F6FA;
+    --card: #FFFFFF;
+    --ink: #0F172A;
+    --muted: #475569;
+    --border: #CBD5E1;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #1E293B;
+    font-family: 'Inter', 'DejaVu Sans', 'Helvetica Neue', Arial, sans-serif;
+    color: var(--ink);
+  }
+  #stage-wrap {
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .deck {
+    width: 1920px; height: 1080px;
+    position: relative;
+    transform-origin: center center;
+    background: var(--bg);
+    box-shadow: 0 24px 80px rgba(0,0,0,0.45);
+  }
+  .slide {
+    position: absolute; inset: 0;
+    width: 1920px; height: 1080px;
+    padding: 50px 72px 70px 72px;
+    display: none; flex-direction: column;
+    background: var(--bg);
+  }
+  .slide.active { display: flex; }
+
+  .s-hdr {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    border-bottom: 4px solid var(--navy);
+    padding-bottom: 14px; margin-bottom: 22px;
+  }
+  .s-tag {
+    font-size: 17px; font-weight: 700; letter-spacing: 1.4px;
+    text-transform: uppercase; color: var(--hydro); margin-bottom: 4px;
+  }
+  .s-title {
+    font-size: 41px; font-weight: 800; color: var(--navy); line-height: 1.12;
+  }
+  .s-badge {
+    font-size: 18px; font-weight: 700; color: #FFFFFF;
+    background: var(--navy); padding: 8px 18px; border-radius: 8px;
+    white-space: nowrap;
+  }
+  .s-ftr {
+    position: absolute; left: 72px; right: 72px; bottom: 20px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 17px; color: var(--muted); border-top: 1.5px solid var(--border);
+    padding-top: 10px;
+  }
+  .body { flex: 1; display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+  .row { display: flex; gap: 24px; flex: 1; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+
+  .card {
+    background: var(--card); border: 2px solid var(--border);
+    border-radius: 14px; padding: 20px 24px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  }
+  .card-hydro { background: var(--hydro-bg); border-color: var(--hydro); }
+  .card-rigid { background: var(--rigid-bg); border-color: var(--rigid); }
+  .card-teal { background: var(--teal-bg); border-color: var(--teal); }
+  .card-navy { background: var(--navy); color: #FFFFFF; border-color: var(--navy); }
+  .card h3 {
+    font-size: 24px; font-weight: 800; color: var(--navy); margin-bottom: 8px;
+  }
+  .card p, .card li { font-size: 21px; line-height: 1.42; color: #1E293B; }
+  .card ul { padding-left: 24px; display: flex; flex-direction: column; gap: 8px; }
+
+  .kpi-row-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .kpi {
+    background: var(--card); border: 2px solid var(--border); border-top: 6px solid var(--hydro);
+    border-radius: 12px; padding: 14px 18px;
+  }
+  .kpi.teal { border-top-color: var(--teal); }
+  .kpi .k-lbl { font-size: 15px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+  .kpi .k-val { font-size: 32px; font-weight: 900; color: var(--navy); margin: 4px 0; }
+  .kpi.hydro .k-val { color: var(--hydro); }
+  .kpi.teal .k-val { color: var(--teal); }
+  .kpi .k-sub { font-size: 16px; color: var(--muted); line-height: 1.28; }
+
+  .stage-list { display: flex; flex-direction: column; gap: 11px; }
+  .stage-item {
+    background: var(--card); border: 2px solid var(--border); border-left: 7px solid var(--border);
+    border-radius: 12px; padding: 13px 18px; opacity: 0.74;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+  }
+  .stage-item.stage-active {
+    opacity: 1.0;
+    background: #E0F2FE;
+    border-color: var(--hydro);
+    border-left: 9px solid var(--navy);
+    box-shadow: 0 8px 24px rgba(0, 119, 182, 0.16);
+    transform: translateX(-4px);
+  }
+  .stage-item .s-k { font-size: 19px; font-weight: 800; color: var(--navy); margin-bottom: 2px; }
+  .stage-item.stage-active .s-k { color: var(--hydro); }
+  .stage-item .s-v { font-size: 18px; color: #334155; line-height: 1.32; }
+
+  .img-wrap {
+    background: #FFFFFF; border: 2px solid var(--border); border-radius: 14px;
+    padding: 12px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; overflow: hidden;
+  }
+  .img-wrap img { max-width: 100%; max-height: calc(100% - 28px); object-fit: contain; display: block; border-radius: 8px; }
+  .img-wrap .gif-fill { width: 100%; height: calc(100% - 34px); object-fit: contain; display: block; border-radius: 8px; }
+  .img-cap { font-size: 18px; color: var(--muted); margin-top: 8px; line-height: 1.25; text-align: center; }
+
+  .clean-tile {
+    width: 100%; height: 428px; padding: 0; border: 2px solid var(--border);
+    border-radius: 14px; overflow: hidden; background: #FFFFFF;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+  }
+  .clean-tile img {
+    width: 100%; height: 100%; max-height: 100%; object-fit: cover; display: block; border-radius: 0;
+  }
+
+  .title-slide {
+    background: linear-gradient(135deg, #FFFFFF 0%, #EDF4FA 100%);
+    padding: 58px 80px;
+  }
+  .accent-bar {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 22px;
+    background: linear-gradient(180deg, var(--navy) 0%, var(--hydro) 65%, var(--teal) 100%);
+  }
+
+  #nav-bar {
+    position: fixed; bottom: 18px; right: 24px; z-index: 9999;
+    background: rgba(15, 23, 42, 0.82); color: #FFFFFF;
+    padding: 8px 16px; border-radius: 999px; font-size: 15px;
+    display: flex; gap: 14px; align-items: center; backdrop-filter: blur(6px);
+  }
+  #nav-bar button {
+    background: transparent; border: 1px solid rgba(255,255,255,0.35);
+    color: #FFF; padding: 4px 12px; border-radius: 999px; cursor: pointer; font-weight: 700;
+  }
+  body.print-mode #nav-bar { display: none; }
+</style>
+</head>
+<body>
+<div id="stage-wrap">
+<div class="deck" id="deck">
+
+<!-- ================= SLIDE 1: TITLE + CLEAN PREVIEW TILES ================= -->
+<section class="slide title-slide active" data-slide="1">
+  <div class="accent-bar"></div>
+  <div class="row" style="align-items: center; gap: 48px;">
+    <div class="col" style="flex: 1.02; gap: 28px;">
+      <div style="display:inline-block; background:var(--navy); color:#FFF; font-size:20px; font-weight:800; padding:10px 24px; border-radius:999px; align-self:flex-start; letter-spacing:1.1px;">
+        MAE 263F FINAL PROJECT
+      </div>
+      <h1 style="font-size:56px; font-weight:900; color:var(--navy); line-height:1.10;">
+        Two-Way Coupled DLO Manipulation through Hydroelastic Pads
+      </h1>
+      <p style="font-size:26px; line-height:1.42; color:#334155;">
+        Smooth robotic free manipulation of thin elastic rods with the MuJoCo solver.
+      </p>
+      <div class="card" style="padding:22px 28px;">
+        <div style="font-size:26px; font-weight:800; color:var(--navy);">Ryan Chaiyakul &amp; Khai Truong</div>
+        <div style="font-size:20px; color:var(--muted); margin-top:4px;">Mechanical &amp; Aerospace Engineering · UCLA</div>
+      </div>
+    </div>
+    <div class="col" style="flex: 1.02; gap: 24px; justify-content: center;">
+      <div class="clean-tile">
+        <img src="../data/renders/slide1_franka.png" alt="Franka FR3 Cable Manipulation">
+      </div>
+      <div class="clean-tile">
+        <img src="../data/renders/slide1_midas.png" alt="MIDAS Hand Filament Manipulation">
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SLIDE 2: MOTIVATION & R-S-R PIPELINE ================= -->
+<section class="slide" data-slide="2">
+  <div class="s-hdr">
+    <div><div class="s-tag">01 · Motivation &amp; Coupling</div><div class="s-title">Coupling Articulated Robot Solvers with Implicit DER</div></div>
+    <div class="s-badge">R–S–R Proxy Architecture</div>
+  </div>
+  <div class="body">
+    <div class="card card-hydro" style="padding: 16px 24px;">
+      <p style="font-size:22px;">
+        Modern simulation platforms (<b>MuJoCo</b>, <b>Featherstone</b>, <b>Style3D</b>, <b>Kamino</b>) couple specialized solvers rather than building one monolithic engine. <b>Question:</b> Can we cleanly couple an articulated robot solver with an implicit Discrete Elastic Rods (<b>DER</b>) solver?
+      </p>
+    </div>
+    <div class="row">
+      <div class="col" style="flex: 0.88; justify-content: space-between;">
+        <div class="card card-rigid">
+          <h3>Large Inertia Mismatch</h3>
+          <p>Rigid robot links (kg-scale) interacting with thin elastic rods (gram-scale) create stiff contact conditioning across heterogeneous timescales.</p>
+        </div>
+        <div class="card">
+          <h3>Why Two-Way Coupling Matters</h3>
+          <p>Pulling tension, capstan friction, and slip push back directly on robot joints—one-way kinematic playback misses real force feedback.</p>
+        </div>
+        <div class="card card-teal">
+          <h3>What is <code>ProxyArm</code>?</h3>
+          <p>Each contacting robot link appears inside the DER solve as a <b>6-DOF rigid proxy</b> carrying true link mass &amp; inertia <b>M</b><sub>b</sub>, exchanging exact momentum impulses.</p>
+        </div>
+      </div>
+      <div class="img-wrap" style="flex: 1.18; padding: 18px 22px;">
+        <svg viewBox="0 0 820 590" width="100%" height="100%" aria-label="Symmetric R-S-R Proxy Coupling Pipeline">
+          <defs>
+            <marker id="arr-navy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#1B365D"/>
+            </marker>
+            <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#009E73"/>
+            </marker>
+          </defs>
+          <!-- Outer soft container -->
+          <rect x="16" y="12" width="788" height="566" rx="20" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2.5"/>
+          <text x="410" y="48" text-anchor="middle" font-size="22" font-weight="800" fill="#1B365D">Symmetric R – S – R Coupled Substep (Δt)</text>
+
+          <!-- Top R1 -->
+          <rect x="52" y="72" width="320" height="126" rx="16" fill="#FFFFFF" stroke="#1B365D" stroke-width="3"/>
+          <text x="212" y="114" text-anchor="middle" font-size="22" font-weight="800" fill="#1B365D">1. MuJoCo Half-Step R</text>
+          <text x="212" y="146" text-anchor="middle" font-size="18" fill="#475569">Robot joints &amp; servos (Δt / 2)</text>
+          <text x="212" y="174" text-anchor="middle" font-size="17" fill="#0077B6" font-weight="700">Free motion prediction z_pred</text>
+
+          <!-- Top R2 -->
+          <rect x="448" y="72" width="320" height="126" rx="16" fill="#FFFFFF" stroke="#1B365D" stroke-width="3"/>
+          <text x="608" y="114" text-anchor="middle" font-size="22" font-weight="800" fill="#1B365D">3. MuJoCo Half-Step R</text>
+          <text x="608" y="146" text-anchor="middle" font-size="18" fill="#475569">Advance Δt / 2 under τ_ext</text>
+          <text x="608" y="174" text-anchor="middle" font-size="17" fill="#009E73" font-weight="700">Balanced soft–rigid state</text>
+
+          <!-- Sync arrow down -->
+          <line x1="212" y1="202" x2="212" y2="312" stroke="#1B365D" stroke-width="4" marker-end="url(#arr-navy)"/>
+          <rect x="66" y="226" width="292" height="58" rx="10" fill="#FFFFFF" stroke="#1B365D" stroke-width="2"/>
+          <text x="212" y="252" text-anchor="middle" font-size="17" font-weight="800" fill="#1B365D">Sync Pose &amp; Inertia (R → S)</text>
+          <text x="212" y="274" text-anchor="middle" font-size="16" fill="#475569">x*, v*, q_tgt → 6-DOF ProxyArm</text>
+
+          <!-- Harvest arrow up -->
+          <line x1="608" y1="316" x2="608" y2="206" stroke="#009E73" stroke-width="4" marker-end="url(#arr-teal)"/>
+          <rect x="462" y="226" width="292" height="58" rx="10" fill="#FFFFFF" stroke="#009E73" stroke-width="2"/>
+          <text x="608" y="252" text-anchor="middle" font-size="17" font-weight="800" fill="#065F46">Harvest Wrench (S → R)</text>
+          <text x="608" y="274" text-anchor="middle" font-size="16" fill="#475569">τ_ext = M_b (z_b − z_pred) / Δt²</text>
+
+          <!-- Bottom S solve -->
+          <rect x="52" y="322" width="716" height="224" rx="18" fill="#E6F4FA" stroke="#0077B6" stroke-width="3.2"/>
+          <text x="410" y="366" text-anchor="middle" font-size="25" font-weight="800" fill="#1B365D">2. Implicit Soft Step S (Δt)</text>
+          <rect x="86" y="388" width="648" height="68" rx="12" fill="#FFFFFF" stroke="#0077B6" stroke-width="2"/>
+          <text x="410" y="429" text-anchor="middle" font-size="22" font-weight="800" fill="#0F172A">DER Elasticity  +  Contact  +  Friction</text>
+          <rect x="86" y="472" width="648" height="54" rx="12" fill="#DDF3FA" stroke="#0077B6" stroke-width="1.8" stroke-dasharray="7 5"/>
+          <text x="410" y="505" text-anchor="middle" font-size="16.5" font-weight="700" fill="#0C4A6E">Solved jointly with 6-DOF ProxyArm (M_b) &amp; Hydroelastic Contact Pads</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+  <div class="s-ftr"><span>MAE 263F Final Project | Two-Way Coupled DLO Manipulation</span><span>Ryan Chaiyakul &amp; Khai Truong — UCLA · Slide 2 / 6</span></div>
+</section>
+
+<!-- ================= SLIDE 3: RIGID VS HYDROELASTIC PADS (CROSS-SECTION) ================= -->
+<section class="slide" data-slide="3">
+  <div class="s-hdr">
+    <div><div class="s-tag">02 · Contact Mechanics</div><div class="s-title" style="font-size:38px;">Thin DLOs Break Rigid Contact — Hydroelastic Pads Smooth It</div></div>
+    <div class="s-badge">Pointwise vs. Distributed Pads</div>
+  </div>
+  <div class="body">
+    <div class="img-wrap" style="flex: 1.48; padding: 14px;">
+      <img src="../figs/slide3_contact_cross_section.png" alt="Rigid Point Contact vs Hydroelastic Pad Cross-Section">
+    </div>
+    <div class="row" style="flex: 0.36;">
+      <div class="card card-rigid" style="flex:1; padding: 16px 22px;">
+        <h3>Rigid Point Contact Failure</h3>
+        <p>When a thin rod sits on a wide rigid fingertip, contact collapses to one moving point that hops across edges—driving spikes &amp; chatter.</p>
+      </div>
+      <div class="card card-hydro" style="flex:1; padding: 16px 22px;">
+        <h3>Hydroelastic Elastomer Pads</h3>
+        <p>Soft pad potential (<i>E</i><sub>pad</sub> = <i>c</i> δ<sup>5/2</sup>) plus Hunt–Crossley damping distributes load smoothly across the contact arc.</p>
+      </div>
+    </div>
+  </div>
+  <div class="s-ftr"><span>MAE 263F Final Project | Two-Way Coupled DLO Manipulation</span><span>Ryan Chaiyakul &amp; Khai Truong — UCLA · Slide 3 / 6</span></div>
+</section>
+
+<!-- ================= SLIDE 4: DEMO 1 FRANKA PICK-AND-PLACE + CHATTER ================= -->
+<section class="slide" data-slide="4">
+  <div class="s-hdr">
+    <div><div class="s-tag">03 · Demo 1 — 9-DOF Franka FR3</div><div class="s-title">Cable Pick-and-Place: Hydroelastic vs. Rigid Contact</div></div>
+    <div class="s-badge">GIF + Force Chatter Comparison</div>
+  </div>
+  <div class="body">
+    <div class="row" style="align-items: stretch;">
+      <div class="img-wrap" style="flex: 1.42; padding: 12px;">
+        <img class="gif-fill" src="../data/renders/franka_hydro_vs_rigid.gif" alt="Franka FR3 Hydroelastic vs Rigid GIF">
+        <div class="img-cap">Both complete the 0.13 cm pick-and-place task—hydroelastic pads cushion pinch and hold smoothly while rigid jaws chatter.</div>
+      </div>
+      <div class="col" style="flex: 0.90; justify-content: space-between;">
+        <div class="img-wrap" style="flex: 1; padding: 10px;">
+          <img src="../figs/slide4_franka_chatter.png" alt="Franka Force Chatter Comparison" style="max-height: 100%;">
+        </div>
+        <div class="kpi-row-2">
+          <div class="kpi hydro">
+            <div class="k-lbl">Hold Grip Ripple (p2p)</div>
+            <div class="k-val">26× smaller</div>
+            <div class="k-sub">0.018 N vs. 0.467 N stiff-servo</div>
+          </div>
+          <div class="kpi teal">
+            <div class="k-lbl">Relative Hold Chatter</div>
+            <div class="k-val">5.5×–10.9×↓</div>
+            <div class="k-sub">0.0052% base · 0.0082% stiff</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-ftr"><span>MAE 263F Final Project | Two-Way Coupled DLO Manipulation</span><span>Ryan Chaiyakul &amp; Khai Truong — UCLA · Slide 4 / 6</span></div>
+</section>
+
+<!-- ================= SLIDE 5: DEMO 2 MIDAS WRAP + REAL-TIME TAXELS + SYNC STAGES ================= -->
+<section class="slide" data-slide="5">
+  <div class="s-hdr">
+    <div><div class="s-tag">04 · Demo 2 — 22-DOF MIDAS Hand</div><div class="s-title">720° Flat-Seated Filament Wrap, Capstan Hold &amp; Pull-Out</div></div>
+    <div class="s-badge">Real-Time Taxel &amp; Stage Sync</div>
+  </div>
+  <div class="body">
+    <div class="row">
+      <div class="img-wrap" style="flex: 1.40; padding: 12px;">
+        <video id="midas-video" class="gif-fill" autoplay loop muted playsinline preload="auto" poster="../data/renders/midas_double_wrap.gif" style="background:#EEF2F6; border-radius:8px;">
+          <source src="../data/renders/midas_double_wrap.mp4" type="video/mp4">
+          <source src="../data/renders/midas_double_wrap.webm" type="video/webm">
+        </video>
+        <img id="midas-gif-fallback" class="gif-fill" src="../data/renders/midas_double_wrap.gif" alt="MIDAS Double-Wrap with Real-Time Taxels" style="display:none;">
+        <div class="img-cap">Wall-mounted filament → flat double capstan coils → breakaway pull-out, with human-curled thumb &amp; live 283-taxel corner readout.</div>
+      </div>
+      <div class="col" style="flex: 0.84; justify-content: space-between;">
+        <div class="stage-list" id="midas-stages">
+          <div class="stage-item stage-active" data-t0="0.00" data-t1="0.40">
+            <div class="s-k">1. Straight Start (0.0–0.4 s)</div>
+            <div class="s-v">Cradles untied filament from left wall-mounted fairlead.</div>
+          </div>
+          <div class="stage-item" data-t0="0.40" data-t1="6.40">
+            <div class="s-k">2. Light 720° Slide (0.4–6.4 s)</div>
+            <div class="s-v">Glides twice around pole at just <b id="m-drag">1.54 N</b> drag (<b id="m-pay">104 mm</b> slide).</div>
+          </div>
+          <div class="stage-item" data-t0="6.40" data-t1="7.50">
+            <div class="s-k">3. Flatten &amp; Clinch (6.4–7.5 s)</div>
+            <div class="s-v">Seats coils flush on stepped bollard (<b id="m-zsp">28.7 mm</b> span, I/M/R grip).</div>
+          </div>
+          <div class="stage-item" data-t0="7.50" data-t1="8.15">
+            <div class="s-k">4. Capstan Hold (7.5–8.1 s)</div>
+            <div class="s-v">Sustains <b id="m-pk">70.8 N</b> peak (<b id="m-cap">2.90×</b>) at <b id="m-chat">0.73%</b> hold chatter.</div>
+          </div>
+          <div class="stage-item" data-t0="8.15" data-t1="9.60">
+            <div class="s-k">5. Coulomb Pull-Out (8.2–9.6 s)</div>
+            <div class="s-v">Smooth breakaway (<b id="m-brk">35.9 N</b>); tail slides completely free (<b id="m-exit">8.87 s</b>).</div>
+          </div>
+        </div>
+        <div class="card card-hydro" style="padding: 13px 18px;">
+          <p style="font-size:17.5px; line-height:1.35;">
+            <b>vs. Rigid Point Contact:</b> <span id="m-cmp">2.2× lighter slide drag · 2.5× calmer hold chatter (0.73% vs. 1.80%) · 3.3× lower tactile ripple · 1.85× smoother breakaway (35.9 vs. 66.4 N)</span>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-ftr"><span>MAE 263F Final Project | Two-Way Coupled DLO Manipulation</span><span>Ryan Chaiyakul &amp; Khai Truong — UCLA · Slide 5 / 6</span></div>
+</section>
+
+<!-- ================= SLIDE 6: CONCISE CONCLUSION & FUTURE WORK ================= -->
+<section class="slide" data-slide="6">
+  <div class="s-hdr">
+    <div><div class="s-tag">05 · Conclusion &amp; Future Work</div><div class="s-title">Summary &amp; Next Steps</div></div>
+    <div class="s-badge">Key Takeaways</div>
+  </div>
+  <div class="body" style="gap: 28px; justify-content: center;">
+    <div class="card card-hydro" style="padding: 36px 42px;">
+      <h3 style="font-size:28px; margin-bottom:14px;">Conclusion</h3>
+      <p style="font-size:26px; line-height:1.52; color:#0F172A;">
+        Coupling an articulated MuJoCo robot with an implicit DER solver via a two-way 6-DOF <code>ProxyArm</code> loop delivers physically faithful thin-rod manipulation without building a monolithic engine. Replacing rigid point contact with compliant hydroelastic pads eliminates force chatter across both grasping and sliding, producing smooth real-time tactile readouts from capstan winding through pull-out.
+      </p>
+    </div>
+    <div class="row" style="flex: 0.95; gap: 28px;">
+      <div class="card col" style="flex:1; padding: 32px 36px; justify-content: center;">
+        <h3 style="font-size:28px; color:var(--navy);">Dual-Arm Autonomous Manipulation</h3>
+        <p style="font-size:23px; line-height:1.48; color:#334155;">
+          Extend single-hand capstan wrapping to coordinated bimanual cable routing, bight pass-through, and autonomous multi-throw knot tying or surgical suturing.
+        </p>
+      </div>
+      <div class="card card-teal col" style="flex:1; padding: 32px 36px; justify-content: center;">
+        <h3 style="font-size:28px; color:#065F46;">Real-to-Sim Transfer &amp; Model Refinement</h3>
+        <p style="font-size:23px; line-height:1.48; color:#1E293B;">
+          Run matched physical experiments on Franka and MIDAS/PaXini hardware to identify exactly where our contact and friction assumptions break down—and determine what physics to refine or learn from real data.
+        </p>
+      </div>
+    </div>
+  </div>
+  <div class="s-ftr"><span>MAE 263F Final Project | Two-Way Coupled DLO Manipulation</span><span>Ryan Chaiyakul &amp; Khai Truong — UCLA · Slide 6 / 6</span></div>
+</section>
+
+</div>
+</div>
+
+<div id="nav-bar">
+  <button onclick="prevSlide()">&#8592; Prev</button>
+  <span id="counter">1 / 6</span>
+  <button onclick="nextSlide()">Next &#8594;</button>
+</div>
+
+<script>
+(function() {
+  const SIM_DURATION_S = 9.60;
+  const deck = document.getElementById("deck");
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const counter = document.getElementById("counter");
+  const stageItems = Array.from(document.querySelectorAll("#midas-stages .stage-item"));
+  const midasVideo = document.getElementById("midas-video");
+  const midasGif = document.getElementById("midas-gif-fallback");
+  let gifLoopT0 = performance.now();
+  let useGifFallback = false;
+  let idx = 0;
+
+  if (midasVideo) {
+    const fallback = () => {
+      useGifFallback = true;
+      midasVideo.style.display = "none";
+      if (midasGif) midasGif.style.display = "block";
+    };
+    midasVideo.addEventListener("error", fallback);
+    Array.from(midasVideo.querySelectorAll("source")).forEach((s) => s.addEventListener("error", fallback));
+  }
+
+  window.__setMidasStageTime = function(tSim) {
+    stageItems.forEach((el) => {
+      const t0 = parseFloat(el.dataset.t0);
+      const t1 = parseFloat(el.dataset.t1);
+      const on = (tSim >= t0 && (tSim < t1 || (t1 >= SIM_DURATION_S - 1e-6 && tSim >= t0)));
+      el.classList.toggle("stage-active", on);
+    });
+  };
+
+  function tickStageSync() {
+    if (slides[idx] && slides[idx].dataset.slide === "5") {
+      if (!useGifFallback && midasVideo && midasVideo.readyState >= 2 && isFinite(midasVideo.duration) && midasVideo.duration > 0) {
+        const frac = (midasVideo.currentTime % midasVideo.duration) / midasVideo.duration;
+        window.__setMidasStageTime(frac * SIM_DURATION_S);
+      } else {
+        const frac = ((performance.now() - gifLoopT0) % (SIM_DURATION_S * 1000)) / (SIM_DURATION_S * 1000);
+        window.__setMidasStageTime(frac * SIM_DURATION_S);
+      }
+    }
+    requestAnimationFrame(tickStageSync);
+  }
+
+  function fitDeck() {
+    const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    deck.style.transform = `scale(${s})`;
+  }
+  function show(n) {
+    idx = (n + slides.length) % slides.length;
+    slides.forEach((el, k) => el.classList.toggle("active", k === idx));
+    counter.textContent = `${idx + 1} / ${slides.length}`;
+    if (slides[idx] && slides[idx].dataset.slide === "5") {
+      gifLoopT0 = performance.now();
+      if (midasVideo && !useGifFallback && !document.body.classList.contains("print-mode")) {
+        midasVideo.currentTime = 0;
+        midasVideo.play().catch(() => {});
+      }
+    }
+  }
+  window.nextSlide = () => show(idx + 1);
+  window.prevSlide = () => show(idx - 1);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); window.nextSlide(); }
+    if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); window.prevSlide(); }
+  });
+  window.addEventListener("resize", fitDeck);
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("print") === "1") document.body.classList.add("print-mode");
+  const start = parseInt(params.get("slide") || "1", 10);
+  fitDeck();
+  show(isNaN(start) ? 0 : start - 1);
+  requestAnimationFrame(tickStageSync);
+})();
+</script>
+</body>
+</html>

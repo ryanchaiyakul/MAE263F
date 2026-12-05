@@ -1,0 +1,7 @@
+{
+  "stride": 3,
+  "frame_ms": 50,
+  "n_frames": 192,
+  "total_ms": 9600,
+  "sim_duration_s": 9.6
+}

@@ -1,0 +1,264 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% MAE 263F Final Project Report
+% Two-Way Coupled Contact of Discrete Elastic Rods with Articulated Rigid Robots
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass[letterpaper, 10 pt, conference]{ieeeconf}
+
+\IEEEoverridecommandlockouts
+\overrideIEEEmargins
+
+\makeatletter
+\let\NAT@parse\undefined
+\makeatother
+\usepackage[numbers,sort&compress]{natbib}
+\setlength{\bibsep}{2pt plus 1pt}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{hyperref}
+
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{6pt plus 2pt minus 2pt}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+
+\title{\LARGE \bf
+Two-Way Coupled DLO Manipulation with Articulated Robots via Hydroelastic Contact Pads
+}
+
+\author{Ryan Chaiyakul$^{1}$ and Khai Truong$^{1}$%
+\thanks{$^{1}$Department of Mechanical and Aerospace Engineering,
+        University of California, Los Angeles, CA 90095, USA.
+        {\tt\small ryanchaiyakul@ucla.edu}}%
+}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+\pagestyle{empty}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{abstract}
+Robotic manipulation of thin deformable linear objects (DLOs)---such as cables, monofilament lines, and surgical sutures---increasingly relies on coupling specialized rigid-body robot solvers with implicit soft-body physics rather than constructing one monolithic simulator. However, rigid robot links ($\sim\mathrm{kg}$) and slender filaments ($\sim\mathrm{g}$) span orders of magnitude in inertia while interacting across narrow contact footprints. Standard pointwise barriers concentrate fingertip loads onto single moving closest-point pairs, triggering normal-force chatter and sharp impact spikes as active contacts snap across discrete rod segments. Building on an implicit projected strain-space Gauss--Newton Discrete Elastic Rods (DER) foundation inside NVIDIA Newton, we investigate a predictor--corrector Rigid--Soft--Rigid (R--S--R) two-way coupling scheme pairing \texttt{SolverMuJoCo} with \texttt{SolverDiSMech} via 6-DOF \texttt{ProxyArm} link mirrors and hydroelastic Winkler-cylinder contact pads ($E_{\mathrm{pad}} = c\,\delta^{5/2}$), Hunt--Crossley velocity damping, and lagged $C^1$-smoothed Coulomb friction. Across 9-DOF Franka FR3 cable pick-and-place, hydroelastic pads cut relative hold force chatter by $5.5\times$--$10.9\times$ ($0.0052\%$ baseline) and peak-to-peak grip ripple by $26\times$ ($0.018\text{ N}$ vs. $0.467\text{ N}$) while removing the $-27.8\text{ N}$ rigid tabletop pinch spike. On a 22-DOF MIDAS hand equipped with PaXini tactile sensors and an opposable curled thumb, the same formulation glides twice around a stepped bollard from a straight monofilament start at $1.54\text{ N}$ drag, seats two flat capstan coils ($28.7\text{ mm}$ span), holds standing loads with $0.73\%$ tactile chatter ($2.5\times$ calmer) and $1.59\%$ force ripple ($3.3\times$ calmer), and breaks away smoothly ($35.9\text{ N}$ vs. $66.4\text{ N}$ rigid, $1.85\times$ lower) to full release at $8.87\text{ s}$.
+\end{abstract}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introduction}
+
+Modern robotics simulation frameworks---such as NVIDIA Newton~\cite{nvidia2025newton} uniting specialized solvers including MuJoCo~\cite{todorov2012mujoco}, Featherstone articulated dynamics, Style3D cloth, and Kamino~\cite{nvidia2025newton}---increasingly favor modular \textbf{solver coupling} over single monolithic engines. Coupling an articulated rigid-body simulator to an implicit Discrete Elastic Rods (DER)~\cite{bergou2008der,choi2024dismech} solver is particularly attractive for robotic cable routing, capstan winding, and suturing, where explicit or position-based GPU methods (XPBD~\cite{macklin2016xpbd}, VBD~\cite{chen2024vertex}) suffer from artificial stretch and bending compliance on stiff slender fibers.
+
+Two physical challenges govern this hybrid boundary. First, articulated manipulators and thin filaments exhibit an extreme inertia mismatch (kilogram linkages against gram-scale rod segments), yet \textbf{two-way momentum coupling} remains essential whenever tension, capstan friction, and tactile pressure feed back onto joint servos and palm motion. Second, even with an exact implicit DER solver, replacing pointwise barrier contact~\cite{li2020ipc,chen2025ogc} becomes critical whenever a wide fingertip pinches a dramatically thinner DLO cross-section: collapsing an elastomer patch onto a single closest point causes the active contact point to hop across discrete rod edges, exciting normal-force chatter and impact spikes.
+
+This report details our two-way coupled architecture, its underlying energy potentials and contact mechanics, and the key high-level simulation design choices validated on both a 9-DOF Franka FR3 pick-and-place task and a 22-DOF MIDAS dexterous filament wrap-and-release rollout:
+\begin{enumerate}
+    \item \textbf{Projected Strain-Space Gauss--Newton DER:} An implicit sparse symmetric positive definite (SPD) Newton formulation capturing axial, bending, and twisting elasticity~\cite{bergou2008der,lahoti2025pydismech}.
+    \item \textbf{Implicit Barrier Contact and Lagged Coulomb Friction:} Smooth normal repulsion barriers and velocity-regularized Coulomb shear~\cite{li2020ipc,chen2025ogc} for rod--rod self-contact and rod--environment contact.
+    \item \textbf{Hydroelastic Contact Pads and Predictor--Corrector R--S--R Proxy Coupling:} Analytical cylindrical Winkler pad potentials ($E_{\mathrm{pad}} = c\,\delta^{5/2}$)~\cite{elandt2019hydroelastic,johnson1985contact} paired with 6-DOF \texttt{ProxyArm} link inertia mirrors inside a full-step predictor--corrector R--S--R loop~\cite{todorov2012mujoco}.
+\end{enumerate}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Methodology \& Simulation Design}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.90\textwidth]{../figs/fig1_method_overview.pdf}
+    \caption{Architecture and contact mechanics of two-way coupled DLO manipulation. \textbf{(a)} Predictor--corrector R--S--R proxy coupling synchronizing \texttt{SolverMuJoCo} robot kinematics and PD servos with 6-DOF \texttt{ProxyArm} bodies carrying effective articulated inertia ($\mathbf{M}_b$) inside \texttt{SolverDiSMech}, re-solving the rigid step with exact harvested wrenches. \textbf{(b)} Cross-sectional contrast between a wide fingertip pad on the bottom and a dramatically thinner circular DLO cross-section on top: rigid contact collapses load onto a single hopping point spike, whereas a hydroelastic elastomer pad integrates smooth Winkler pressure across the indented arc.}
+    \label{fig:method_overview}
+\end{figure*}
+
+\subsection{Projected Strain-Space Gauss--Newton DER}
+
+Following the Discrete Elastic Rods (DER) formulation~\cite{bergou2008der,bergou2010dvt}, a filament of radius $r$ is discretized into $N$ vertices $\mathbf{x} \in \R^{3N}$ with $N{-}1$ material edge frames parameterized by twist angles $\boldsymbol{\theta} \in \R^{N-1}$, forming $\mathbf{q} = [\mathbf{x}^\top, \boldsymbol{\theta}^\top]^\top$. At each interior edge--node--edge triplet, the solver evaluates a 5-component strain vector $\boldsymbol{\varepsilon} = [\varepsilon_e, \varepsilon_f, \kappa_1, \kappa_2, \tau]^\top$ measuring axial stretch, curvature binormal components, and discrete twist. Purely elastic potential energy sums quadratic strain terms
+$E_{\mathrm{DER}}(\mathbf{q}) = \frac{1}{2}\sum_j (\boldsymbol{\varepsilon}_j - \bar{\boldsymbol{\varepsilon}}_j)^\top \mathbf{K}_j (\boldsymbol{\varepsilon}_j - \bar{\boldsymbol{\varepsilon}}_j)$
+parameterized by axial stiffness $EA$, flexural rigidity $EI$, and torsional rigidity $GJ$, alongside Rayleigh Kelvin--Voigt structural damping.
+
+At each implicit step of size $\Delta t$, we solve for velocity increments $\Delta \mathbf{v}$ via projected Gauss--Newton:
+\begin{equation}
+\left(\frac{1}{\Delta t^2}\mathbf{M} + \mathbf{H}_{\mathrm{DER}}^+ + \mathbf{H}_{\mathrm{cont}}\right)\Delta \mathbf{v} = -\mathbf{g}(\mathbf{q}),
+\label{eq:spd_solve}
+\end{equation}
+where element Hessians are clamped to positive semidefiniteness for sparse Cholesky factorization, paired with Armijo backtracking line search clipped by continuous first time of impact~\cite{li2020ipc}.
+
+\subsection{Implicit Barrier Contact and Lagged Friction}
+
+Rod--rod self-contact and rod--environment (tabletop, stepped bollard) repulsion use a $C^2$ smooth gap barrier $B(d; \tau, k, \lambda)$ over unsigned surface clearance $d$ and safety offset $\tau$~\cite{chen2025ogc}:
+\begin{equation}
+B(d) =
+\begin{cases}
+k\,\phi_{\mathrm{OGC}}(d/\tau) - \lambda(d - \tau), & d < (1 + \epsilon_s)\tau, \\
+0, & \text{otherwise},
+\end{cases}
+\label{eq:ogc_barrier}
+\end{equation}
+stabilized by adaptive Uzawa multipliers $\lambda$ and node-level load-scale adaptation ($\alpha \le 10^5$) so penetration stays strictly bounded without ill-conditioning. Tangential dry friction adopts a lagged $C^1$-smoothed Coulomb potential~\cite{li2020ipc} weighted by step-start normal load $N_0$ and surface friction coefficient $\mu$:
+\begin{equation}
+E_{\mathrm{fric}}(\mathbf{u}) = \mu N_0 f_0(\norm{\mathbf{u}_t}; \varepsilon_v \Delta t),
+\label{eq:friction}
+\end{equation}
+where $\mathbf{u}_t$ denotes tangential slip relative to the step-start contact anchor and $\varepsilon_v$ (\texttt{slip\_speed}) sets the quadratic regularization threshold separating static stick from kinetic sliding.
+
+\subsection{Hydroelastic Contact Pads and Two-Way 6-DOF Proxy Coupling}
+
+When wide elastomer gripper pads (silicone Franka jaws or MIDAS PaXini sensor domes) contact a thin cylindrical rod of radius $r$ (Fig.~\ref{fig:method_overview}(b)), pointwise barrier contact collapses an extended Hertz/Winkler footprint onto a single edge station. Following Elandt et al.~\cite{elandt2019hydroelastic} and cylindrical Winkler foundation theory~\cite{johnson1985contact}, robot fingertips tagged with \texttt{ShapeFlags.HYDROELASTIC} assign foundation modulus $k_h$ ($\mathrm{N/m^3}$) across elastomer thickness $h_{\mathrm{pad}}$. Across fixed Gaussian quadrature stations along each rod edge, normal surface penetration $\delta = \tau + h_{\mathrm{pad}} - d > 0$ integrates the linear pressure $p = k_h\delta$ across the circular cylinder chord width $w(z) = 2\sqrt{2rz}$, yielding the analytical potential per quadrature weight $w_q$:
+\begin{equation}
+E_{\mathrm{pad}}(\delta) = c\,\delta^{5/2}, \qquad c = \frac{8}{15}\,w_q\,k_h\sqrt{2r}, \quad \delta > 0,
+\label{eq:hydro_pad}
+\end{equation}
+whose normal force $\frac{5}{2}c\,\delta^{3/2}$ and contact stiffness $\frac{15}{4}c\,\delta^{1/2}$ vanish continuously with depth. Lagged Hunt--Crossley dissipation~\cite{hunt1975coefficient} attenuates impact bounce:
+\begin{equation}
+E_{\mathrm{HC}}(d) = \frac{1}{2}\left(\eta_d \frac{f_0}{\Delta t}\right)(d_0 - d)^2, \quad \delta > 0,
+\label{eq:hunt_crossley}
+\end{equation}
+while an underlying rigid-core barrier~\eqref{eq:ogc_barrier} prevents excessive bottoming-out against rigid finger backings.
+
+\textbf{Two-Way R--S--R Proxy Coupling.} Articulated rigid robots simulated in \texttt{SolverMuJoCo} (joint constraints, four-bar finger linkages, and PD servos) couple two-way to \texttt{SolverDiSMech} via a full-$\Delta t$ predictor--corrector R--S--R loop (Fig.~\ref{fig:method_overview}(a), Algorithm~\ref{alg:rsr}). MuJoCo first advances over $\Delta t$ under the lagged wrench $\mathbf{F}^{n-1}$ to predict link poses $\mathbf{z}_{\mathrm{pred}}$. After rewinding $\mathbf{F}^{n-1}$, each contacting link appears inside the implicit soft step as a 6-DOF \texttt{ProxyArm} body carrying effective articulated inertia $\mathbf{M}_b = \operatorname{diag}(m_{\mathrm{eff}}\mathbf{I}_3, \mathbf{R}_b\mathbf{I}_{\mathrm{eff}}\mathbf{R}_b^\top)$ extracted from MuJoCo's operational-space compliance ($\mathbf{J}\mathbf{M}^{-1}\mathbf{J}^\top$, \texttt{body\_invweight0}) rather than raw single-link mass. Jointly solving~\eqref{eq:spd_solve} over rod DOFs and proxy poses $\mathbf{z}_b$ ensures bidirectional impulse consistency; harvesting $\mathbf{F}^n = \mathbf{M}_b(\mathbf{z}_b - \mathbf{z}_{\mathrm{pred}})/\Delta t^2$ lets MuJoCo re-solve the same step $\Delta t$ from start state under $\mathbf{F}^n$, eliminating one-step coupling lag.
+
+\begin{algorithm}[t]
+\caption{Predictor--Corrector R--S--R Coupled Step ($\Delta t$)}
+\label{alg:rsr}
+\begin{algorithmic}[1]
+\State \textbf{Rigid predictor R ($\Delta t$):} Advance \texttt{SolverMuJoCo} over $\Delta t$ with lagged $\mathbf{F}^{n-1}$ and targets $\mathbf{q}_{\mathrm{tgt}}$.
+\State \textbf{Sync \& rewind (R $\to$ S):} Rewind $\mathbf{F}^{n-1}$; pass $(\mathbf{x}^*, \mathbf{v}^*)$, effective $\mathbf{M}_b$, and $\mathbf{z}_{\mathrm{pred}}$ to \texttt{ProxyArm}.
+\State \textbf{Implicit soft + proxy ($\Delta t$):} Solve inertial + elastic + contact + pad + friction step via~\eqref{eq:spd_solve}.
+\State \textbf{Harvest (S $\to$ R):} Extract fresh wrench $\mathbf{F}^n = \mathbf{M}_b(\mathbf{z}_b - \mathbf{z}_{\mathrm{pred}})/\Delta t^2$.
+\State \textbf{Rigid corrector R ($\Delta t$):} Re-solve \texttt{SolverMuJoCo} from step start over $\Delta t$ under $\mathbf{F}^n$.
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{High-Level Simulation Design Decisions}
+
+Several modeling decisions govern stability and physical fidelity across both benchmarks:
+\begin{itemize}
+    \item \textbf{Substepping \& Timestep Choice:} Rendering runs at $60\text{ Hz}$ while physics advances at $6$--$10$ R--S--R substeps per frame ($1.67\text{--}2.78\text{ ms}$), small enough to resolve rapid servo impact and tactile integration ($83.3\text{ Hz}$) without violating MuJoCo stability.
+    \item \textbf{Pad Foundation Modulus ($k_h = 10^8\text{ N/m}^3$):} Sweeping $k_h \in \{10^7, 10^8, 10^9\}\text{ N/m}^3$ showed $10^7$ over-compresses into the inner rigid core while $10^8$ balances elastomer compliance with low-ripple holding.
+    \item \textbf{Friction Regularization ($\varepsilon_v$):} We match Coulomb regularization to servo/slide velocities ($\varepsilon_v = 0.02\text{ m/s}$ during MIDAS axial payout; $0.01\text{--}0.10\text{ m/s}$ for Franka pick-and-place) to maintain smooth static-to-kinetic transitions.
+    \item \textbf{Scene \& Grip Kinematics:} In Experiment~2, a purely elastic monofilament rod is anchored to a left wall fairlead (eliminating floor posts that obstruct wrapped coils), circled around a stepped steel bollard whose wide collar ($R=52\text{ mm}$) seats stacked coils flat, and cradled by MIDAS's I/M/R tunnel while the thumb adopts an opposable human-like curl clear of the rope path.
+\end{itemize}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Experiment 1: Franka FR3 Cable Pick-and-Place}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{../figs/fig2_franka_keyframes.pdf}
+    \caption{Headless MuJoCo EGL studio renders of the 9-DOF Franka FR3 executing cable pick-and-place with hydroelastic finger pads ($k_h = 10^8\text{ N/m}^3$): \textbf{(a)} IK approach above mid-span ($t=0.8\text{ s}$), \textbf{(b)} hydroelastic pinch closure ($t=2.2\text{ s}$, $F_n = 4.37\text{ N}$), \textbf{(c)} compliant lift and carry ($t=4.0\text{ s}$, zero slip), and \textbf{(d)} precision target placement ($t=5.4\text{ s}$, $0.13\text{ cm}$ error, $5.5\times$ calmer hold force).}
+    \label{fig:franka_keyframes}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.86\textwidth]{../figs/fig3_franka_ablation.pdf}
+    \caption{Quantitative comparison of Rigid Point Contact vs. Hydroelastic Pads on Franka FR3. \textbf{(a)} Stiff-servo hold grip ripple $\Delta F_n(t)$ ($k_p = 20{,}000\text{ N/m}$, $\varepsilon_v = 0.01\text{ m/s}$): rigid contact oscillates at $0.467\text{ N}$ peak-to-peak vs. $0.018\text{ N}$ ($26\times$ calmer) for hydroelastic. \textbf{(b)} Vertical carry lift force $F_z(t)$ vs. cable weight $mg = 29.3\text{ mN}$ (noting $-27.8\text{ N}$ rigid tabletop pinch spike vs. $-0.8\text{ N}$ hydroelastic). \textbf{(c)} Pad modulus sweep $k_h \in \{10^7, 10^8, 10^9\}\text{ N/m}^3$ vs. rigid baseline servo, confirming minimum chatter at $k_h = 10^8$--$10^9$.}
+    \label{fig:franka_ablation}
+\end{figure*}
+
+\subsection{Experimental Setup}
+We evaluate a 9-DOF Franka FR3 + parallel-jaw gripper ($5.5\text{ s}$ trajectory, $60\text{ Hz}$, $10$ substeps/frame) picking a $19$-segment, $5\text{ mm}$-radius DER cable ($EA=100\text{ N}$, $EI=4{\times}10^{-4}\text{ N}\cdot\text{m}^2$, weight $mg = 29.3\text{ mN}$) off a rigid tabletop and placing its midpoint at $(0.40, 0.25)\text{ m}$ (Fig.~\ref{fig:franka_keyframes}). We compare \textbf{Rigid Point Contact} against \textbf{Hydroelastic Pads} across foundation moduli $k_h \in \{10^7, 10^8, 10^9\}\text{ N/m}^3$, friction regularization $\varepsilon_v \in \{0.10, 0.01\}\text{ m/s}$, and PD servo gains $k_p \in \{1000, 20{,}000\}\text{ N/m}$.
+
+\subsection{Gripper Force Chatter and Carry Stability}
+Table~\ref{tab:franka} and Fig.~\ref{fig:franka_ablation} contrast contact behavior across soft and stiff servos. Under soft baseline gains ($k_p = 1000$, $\varepsilon_v = 0.10$), both models complete target placement within $\sim 0.13\text{ cm}$, yet hydroelastic pads ($k_h = 10^8\text{ N/m}^3$) cut hold chatter by $\mathbf{5.5\times}$ ($0.0052\%$ vs. $0.0287\%$) and track servo commands within $0.0025\%$. Lowering $k_h$ to $10^7\text{ N/m}^3$ allows intermittent core bottoming ($0.1367\%$), while $10^8$--$10^9\text{ N/m}^3$ maintains smooth elastomer support below $0.0053\%$.
+
+Under stiff industrial servo gains and tighter Coulomb smoothing ($k_p = 20{,}000$, $\varepsilon_v = 0.01$), rigid point contact punches the cable sharply into the tabletop on initial jaw closure ($-27.8\text{ N}$ vertical impact spike), excites $\mathbf{26\times}$ larger hold grip ripple ($0.467\text{ N}$ vs. $0.018\text{ N}$ p2p, $10.9\times$ higher relative chatter), and induces $0.703\text{ N}$ vertical carry oscillation ($2.2\times$ higher than hydroelastic's $0.324\text{ N}$).
+
+\begin{table}[t]
+\centering
+\caption{Experiment 1: Franka FR3 Pick-and-Place Force \& Placement Metrics}
+\label{tab:franka}
+\scriptsize
+\setlength{\tabcolsep}{1.7pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Regime & $F_n$ [N] & Chat. [\%] & $F_{n,\mathrm{p2p}}$ [N] & $F_{z,\mathrm{p2p}}$ [N] & Err [cm] \\
+\midrule
+Rigid base ($10^3, 0.1$) & 5.00 & 0.0287 & 0.0068 & 0.011 & 0.130 \\
+Hydro $10^7$ base & 2.82 & 0.1367 & 0.0146 & 0.008 & 0.134 \\
+Hydro $10^8$ base & 4.37 & \textbf{0.0052} & \textbf{0.0018} & 0.012 & \textbf{0.127} \\
+Hydro $10^9$ base & 4.87 & 0.0041 & 0.0013 & 0.012 & 0.126 \\
+\midrule
+Rigid stiff ($20\text{k}, .01$) & 99.63 & 0.0891 & 0.4669 & 0.703 & 0.116 \\
+Hydro $10^8$ stiff & 50.01 & \textbf{0.0082} & \textbf{0.0179} & \textbf{0.324} & 0.121 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Experiment 2: MIDAS Flat-Seated Double-Wrap, Capstan Hold \& Pull-Out}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../figs/fig4_midas_knot_keyframes.pdf}
+    \caption{Headless MuJoCo EGL keyframes of the 22-DOF MIDAS hand winding, flat-seating, and pulling free an untied straight monofilament line from a wall-mounted fairlead around a stepped bollard: \textbf{(a)} straight start ($0.25\text{ s}$), \textbf{(b)} Circle~1 light slide ($3.40\text{ s}$, $360^\circ$), \textbf{(c)} Circle~2 overhead wrap ($6.40\text{ s}$, $729^\circ$, $104\text{ mm}$ slide), \textbf{(d)} flat-seated capstan hold ($7.95\text{ s}$, $R \approx 35.9\text{ mm}$, $\approx 28.9\text{ mm}$ span), \textbf{(e)} Stage~5 pull-out release ($8.93\text{ s}$, tail free at $0.0\text{ N}$), and \textbf{(f)} Rigid point-contact ablation ($8.40\text{ s}$, overloaded clamp).}
+    \label{fig:midas_keyframes}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.85\textwidth]{../figs/fig5_midas_metrics.pdf}
+    \caption{Experiment 2 quantitative analysis (MIDAS straight-to-flat double-wrap and pull-out). \textbf{(a)} Cumulative wrap angle ($0^\circ{\to}360^\circ{\to}729^\circ$) and axial slide ($104\text{ mm}$ guiding payout; Stage~5 tail exit). \textbf{(b)} Total PaXini normal force comparing Hydroelastic vs. Rigid with 3-finger load sharing inset. \textbf{(c)} Standing ($T_{\mathrm{stand}}$) and working ($T_{\mathrm{work}}$) tensions demonstrating capstan amplification and smooth Coulomb breakaway. \textbf{(d)} Log-scale physical metric summary (guide drag, hold chatter, tactile ripple, breakaway peak).}
+    \label{fig:midas_metrics}
+\end{figure*}
+
+\subsection{Monofilament Setup, Wall Fairlead, and 5-Stage Trajectory}
+To evaluate compliant dexterous manipulation from an unknotted start through capstan loading and release, we pair the 22-DOF MIDAS hand---with PaXini GEN3 hydroelastic domes ($k_h = 10^8\text{ N/m}^3$) and a natural curled opposable thumb---with a $152$-segment purely elastic monofilament DER line ($L = 1.22\text{ m}$, $r = 7\text{ mm}$, $EA = 2.0{\times}10^3\text{ N}$, $EI = 3.0{\times}10^{-4}\text{ N}\cdot\text{m}^2$, $GJ = 2.0{\times}10^{-4}\text{ N}\cdot\text{m}^2$, $\rho = 280\text{ kg/m}^3$, $\mu_{\mathrm{rod}} = 0.14$) mounted straight along $+X$ ($x \in [-0.52, +0.70]\text{ m}$, $z_0 = 155\text{ mm}$) from a left wall fairlead around a stepped steel bollard ($R_{\mathrm{pole}} = 26\text{ mm}$, collar $R = 52\text{ mm}$ at $z = 146\text{ mm}$). A $4$-DOF \texttt{D6} palm trajectory ($9.60\text{ s}$, $60\text{ Hz}$, $6$ substeps/frame) executes five phases (Fig.~\ref{fig:midas_keyframes}):
+(1) light cradle ($0\text{--}0.40\text{ s}$);
+(2) minimal-drag double orbit ($0.40\text{--}6.40\text{ s}$, $\theta: 0 \to 4\pi$, rising $+54\text{ mm}$ early to clear the taut standing lead);
+(3) flattening onto the bollard collar and 3-finger clinch ($6.40\text{--}7.45\text{ s}$);
+(4) capstan load hold ($7.50\text{--}8.10\text{ s}$, $-20\text{ mm}$ wall retraction); and
+(5) Coulomb breakaway pull-out ($8.15\text{--}9.60\text{ s}$, $+250\text{ mm}$ outward pull until full tail extraction).
+
+\subsection{Flat Seating, Tactile Stability, and Rigid Comparison}
+Under hydroelastic contact (Fig.~\ref{fig:midas_metrics}, Table~\ref{tab:midas}), MIDAS winds two smooth turns around the pole ($104.3\text{ mm}$ payout) at low guiding drag ($1.54 \pm 0.18\text{ N}$), then seats both turns flush against the bollard shoulder ($R = 35.86\text{ mm}$, $28.68\text{ mm}$ vertical span) under balanced index/middle/ring loading ($26.39 \pm 1.01\text{ N}$ total, $0.0\text{ N}$ thumb interference). During capstan hold, tactile force stabilizes at $25.81 \pm 0.19\text{ N}$ ($0.73\%$ chatter, $1.59\%$ ripple) while sustaining $54.05\text{ N}$ mean ($70.82\text{ N}$ peak, $2.90\times$ capstan amplification). Outward Stage~5 pull peaks cleanly at $35.86\text{ N}$ before sliding completely free at $8.87\text{ s}$ ($0.0\text{ N}$ residual, $1.53{\times}10^{-6}\text{ N}$ taxel Newton--Euler balance).
+
+Replacing hydroelastic pads with \textbf{Rigid Point Contact} doubles guiding drag ($3.36 \pm 0.39\text{ N}$), nearly doubles clamp load ($48.83 \pm 1.91\text{ N}$), amplifies hold chatter $2.5\times$ ($1.80\%$) and tactile ripple $3.3\times$ ($5.19\%$), triggers a $1.85\times$ breakaway spike ($66.36\text{ N}$), and suffers slight $0.996\,D$ self-penetration.
+
+\begin{table}[t]
+\centering
+\caption{Experiment 2: MIDAS $720^\circ$ Flat Double-Wrap \& Pull-Out}
+\label{tab:midas}
+\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Metric & Hydro ($k_h{=}10^8$) & Rigid \\
+\midrule
+Wrap ($0{\to}1{\to}2{\to}\text{hd}$) [$^\circ$] & $0{\to}360{\to}729{\to}725$ & $0{\to}361{\to}730{\to}725$ \\
+Flat coil $R$ / $z$-span [mm] & $35.9$ / \textbf{28.7} & $35.7$ / $29.4$ \\
+Guide drag $F_{\mathrm{guide}}$ [N] & \textbf{$1.54 \pm 0.18$} & $3.36 \pm 0.39$ ($2.2\times$) \\
+Cinch $\Sigma F_n$ [N] & $26.39 \pm 1.01$ & $48.83 \pm 1.91$ ($1.9\times$) \\
+Cinch I / M / R [N] & \textbf{8.1 / 9.4 / 8.9} & 16.5 / 15.6 / 16.7 \\
+Hold chat. / ripple [\%] & \textbf{0.73 / 1.59} & 1.80 / 5.19 \\
+Hold $T_{\mathrm{st}}$ [N] (ratio) & $54.0$ ($70.8$ pk, \textbf{2.90$\times$}) & $67.4$ ($86.7$ pk, $2.28\times$) \\
+Breakaway $T_w$ / Exit & \textbf{35.86 N} / 8.87 s & 66.36 N / 8.97 s \\
+Min self / pole gap & \textbf{1.001$\,D$} / \textbf{1.004} & $0.996\,D$ / $1.002$ \\
+Tactile NE bal. [N] & \textbf{$1.53{\times}10^{-6}$} & $3.76{\times}10^{-6}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Conclusion, Limitations, and Future Work}
+
+\textbf{Conclusion.} Coupling an articulated MuJoCo robot with an implicit DER solver via a predictor--corrector R--S--R \texttt{ProxyArm} loop achieves stable two-way DLO manipulation without a monolithic solver, while hydroelastic Winkler contact pads eliminate thin-rod force chatter across both grasping ($5.5\times$--$10.9\times$ calmer Franka hold, $26\times$ lower p2p ripple) and multi-turn sliding/pull-out ($2.5\times$ calmer hold chatter, $3.3\times$ lower tactile ripple, $1.85\times$ smoother breakaway).
+
+\textbf{Limitations \& Future Work.} Elastomer compliance uses quasi-static cylindrical Winkler quadrature rather than continuum FEM pads, and our single-hand capstan sequence leaves untied turns rather than a closed knot. Next, we plan to (1) extend single-hand winding to \textbf{dual-arm autonomous manipulation} capable of bight pass-through and surgical knot tying, and (2) conduct \textbf{real-to-sim experiments} on physical Franka and MIDAS/PaXini hardware to identify where current contact, friction, and damping assumptions break down and determine which residuals should be modeled analytically or learned from real sensor logs.
+
+\IEEEtriggeratref{8}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\bibliographystyle{IEEEtran}
+\bibliography{final}
+
+\end{document}
