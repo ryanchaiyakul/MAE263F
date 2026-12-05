@@ -1,13 +1,13 @@
 {
   "v1_coupling_momentum": {
-    "max_rel_drift": 5.831869311895225e-06,
-    "peak_box_fraction": 0.9487807247353413
+    "max_rel_drift": 1.408999780315763e-05,
+    "peak_box_fraction": 0.9487857517541047
   },
   "v2_coupling_static_wrench": {
     "weight_N": 0.03944835066795349,
     "tau_exact_Nm": 0.0007889670133590698,
-    "force_err_pct": 0.0049358146724206835,
-    "torque_err_pct": 0.16370847638604874
+    "force_err_pct": 0.003976075553737325,
+    "torque_err_pct": 0.16469413780996772
   },
   "v3_hydroelastic_pad": {
     "max_winkler_err_pct": 0.0034465772344338674,
@@ -65,8 +65,8 @@
     "cantilever_ratios": [
       1.1904732093583035,
       1.1075505033434394,
-      1.0689861515160273,
-      1.0116516861060674
+      1.0689855547464673,
+      1.01164630734044
     ],
     "slide_35deg_err_pct": 1.1193314962039125,
     "stick_18deg_final_mm": 1.6261711975352755,

@@ -74,8 +74,8 @@ This report details our two-way coupled architecture, its underlying energy pote
 
 \begin{figure*}[t]
     \centering
-    \includegraphics[width=0.90\textwidth]{../figs/fig1_method_overview.pdf}
-    \caption{Architecture and contact mechanics of two-way coupled DLO manipulation. \textbf{(a)} Predictor--corrector R--S--R proxy coupling synchronizing \texttt{SolverMuJoCo} robot kinematics and PD servos with 6-DOF \texttt{ProxyArm} bodies carrying effective articulated inertia ($\mathbf{M}_b$) inside \texttt{SolverDiSMech}, re-solving the rigid step with exact harvested wrenches. \textbf{(b)} Cross-sectional contrast between a wide fingertip pad on the bottom and a dramatically thinner circular DLO cross-section on top: rigid contact collapses load onto a single hopping point spike, whereas a hydroelastic elastomer pad integrates smooth Winkler pressure across the indented arc.}
+    \includegraphics[width=0.92\textwidth]{../figs/fig1_method_overview.pdf}
+    \caption{Architecture and contact mechanics of two-way coupled DLO manipulation. \textbf{(a)} Three-step predictor--corrector R--S--R loop synchronizing \texttt{SolverMuJoCo} (Predictor $R$ with lagged $F^{n-1}$ and Corrector $R$ with harvested $F^n$) with \texttt{SolverDiSMech} (Implicit Soft Step $S$ jointly solving DER, contact, friction, 6-DOF \texttt{ProxyArm} bodies with effective inertia $\mathbf{M}_b$, and hydroelastic pads). \textbf{(b)} Cross-sectional contrast between Rigid Contact (wide fingertip collapsing load onto a single hopping point spike $F_{\mathrm{point}}$) and a Hydroelastic Pad (soft elastomer layer over a rigid core distributing Winkler pressure $p = k_h\,\delta$ smoothly across the indented arc).}
     \label{fig:method_overview}
 \end{figure*}
 
@@ -149,6 +149,44 @@ Several modeling decisions govern stability and physical fidelity across both be
 \end{itemize}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{First-Principles Verification}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.88\textwidth]{../figs/fig_verification.pdf}
+    \caption{First-principles analytical verification of the coupled solver. \textbf{(a)} Two-way momentum conservation: a free DER rod impacts a rigid MuJoCo box in zero gravity, transferring $94.9\%$ of its momentum while preserving total linear momentum within $0.0014\%$ drift. \textbf{(b)} Hunt--Crossley nonlinear rebound restitution $v_{\mathrm{out}}/v_{\mathrm{in}}$ across damping $d \in [0, 4]\text{ s/m}$ (max error $3.5\%$). \textbf{(c)} Cylindrical Winkler foundation power law $\delta \propto w^{2/3}$ across two decades of line load (max error $0.003\%$). \textbf{(d)} Coulomb inclined-plane friction ($\mu = 0.5$, $\arctan\mu = 26.6^\circ$): static stick at $18^\circ$ vs. kinetic slide at $35^\circ$ (error $1.1\%$).}
+    \label{fig:verification}
+\end{figure*}
+
+Before evaluating articulated manipulation tasks, we verify each physical subsystem---two-way proxy coupling, hydroelastic pad compliance and dissipation, DER elasticity, and Coulomb friction---against closed-form analytical benchmarks (Fig.~\ref{fig:verification}, Table~\ref{tab:verification}).
+
+\textbf{Two-Way Proxy Coupling.} In zero gravity, a $41$-node DER rod traveling at $1.0\text{ m/s}$ impacts a free MuJoCo box ($p_0 = 31.4\text{ mN}\cdot\text{s}$). The box absorbs $94.9\%$ of the initial momentum while total linear momentum $p_{\mathrm{rod}} + p_{\mathrm{box}}$ remains invariant to $1.41{\times}10^{-5}$ ($< 0.0014\%$, Fig.~\ref{fig:verification}(a)). In a static off-center equilibrium test, a $21$-node rod resting at offset $a = 20\text{ mm}$ atop a grounded box transmits steady harvested load $-F_z$ and moment $\tau_y$ matching $mg = 39.45\text{ mN}$ within $0.0040\%$ and $a\,mg = 0.789\text{ mN}\cdot\text{m}$ within $0.165\%$.
+
+\textbf{Hydroelastic Pad \& Dissipation.} Sweeping gravity over two decades ($g \in \{10, 30, 98.1, 300, 981\}\text{ m/s}^2$, $k_h = 3{\times}10^7\text{ N/m}^3$, $r = 5\text{ mm}$), equilibrium indentation $\delta$ tracks the analytical cylindrical Winkler law $\delta = (3w / [4 k_h \sqrt{2r}])^{2/3}$ to $0.0034\%$ maximum relative error (Fig.~\ref{fig:verification}(c)). Dynamic rebound tests ($v_{\mathrm{in}} = 0.5\text{ m/s}$, $d \in [0, 4]\text{ s/m}$) reproduce the analytical Hunt--Crossley restitution curve $v_{\mathrm{out}}/v_{\mathrm{in}}$ within $3.51\%$ (Fig.~\ref{fig:verification}(b)).
+
+\textbf{DER Elasticity \& Coulomb Friction.} A clamped DER cantilever ($L = 0.5\text{ m}$) converges monotonically toward Euler--Bernoulli tip deflection $w L_{\mathrm{free}}^4 / (8EI)$ across $N \in \{10, 15, 20, 40\}$ segments ($1.190 \to 1.108 \to 1.069 \to 1.012$). On an inclined plane with $\mu = 0.5$ ($\arctan\mu = 26.6^\circ$), the rod holds at $18^\circ$ ($1.63\text{ mm}$ regularized creep) and accelerates at $35^\circ$ to $130.1\text{ mm}$ vs. $128.7\text{ mm}$ exact ($1.12\%$ error, Fig.~\ref{fig:verification}(d)).
+
+\begin{table}[t]
+\centering
+\caption{First-Principles Analytical Verification Summary}
+\label{tab:verification}
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}llc@{}}
+\toprule
+Benchmark & Analytical Reference & Error \\
+\midrule
+Proxy momentum & $p_{\mathrm{rod}}+p_{\mathrm{box}}=p_0$ ($94.9\%$) & $0.0014\%$ drift \\
+Off-center wrench & $-F_z=mg$, $\tau_y=a\,mg$ & $0.004\%$ / $0.16\%$ \\
+Winkler pad & $\delta \propto w^{2/3}$ ($2$ decades) & $0.0034\%$ max \\
+Hunt--Crossley & $v_{\mathrm{out}}/v_{\mathrm{in}}(d)$, $d\in[0,4]$ & $3.51\%$ max \\
+DER cantilever & $w L_{\mathrm{free}}^4/(8EI)$ ($N{=}40$) & $1.17\%$ ($1.012\times$) \\
+Coulomb plane & Stick $18^\circ$ / Slide $35^\circ$ & $1.6\text{ mm}$ / $1.12\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Experiment 1: Franka FR3 Cable Pick-and-Place}
 
 \begin{figure*}[t]
@@ -160,8 +198,8 @@ Several modeling decisions govern stability and physical fidelity across both be
 
 \begin{figure*}[t]
     \centering
-    \includegraphics[width=0.86\textwidth]{../figs/fig3_franka_ablation.pdf}
-    \caption{Quantitative comparison of Rigid Point Contact vs. Hydroelastic Pads on Franka FR3. \textbf{(a)} Stiff-servo hold grip ripple $\Delta F_n(t)$ ($k_p = 20{,}000\text{ N/m}$, $\varepsilon_v = 0.01\text{ m/s}$): rigid contact oscillates at $0.467\text{ N}$ peak-to-peak vs. $0.018\text{ N}$ ($26\times$ calmer) for hydroelastic. \textbf{(b)} Vertical carry lift force $F_z(t)$ vs. cable weight $mg = 29.3\text{ mN}$ (noting $-27.8\text{ N}$ rigid tabletop pinch spike vs. $-0.8\text{ N}$ hydroelastic). \textbf{(c)} Pad modulus sweep $k_h \in \{10^7, 10^8, 10^9\}\text{ N/m}^3$ vs. rigid baseline servo, confirming minimum chatter at $k_h = 10^8$--$10^9$.}
+    \includegraphics[width=0.88\textwidth]{../figs/fig3_franka_ablation.pdf}
+    \caption{Quantitative comparison of Rigid Point Contact vs. Hydroelastic Pads on Franka FR3 (baseline servo $k_p = 1000\text{ N/m}$, $\varepsilon_v = 0.10\text{ m/s}$). \textbf{(a)} Hold grip force chatter $\Delta F_n(t)$: rigid contact oscillates at $6.8\text{ mN}$ peak-to-peak vs. $1.8\text{ mN}$ ($3.8\times$ smaller p2p, $5.5\times$ lower relative chatter) for hydroelastic. \textbf{(b)} Carry vertical lift force $F_z(t)$ tracking the $29.3\text{ mN}$ cable weight ($11.1\text{ mN}$ rigid vs. $11.6\text{ mN}$ hydroelastic p2p). \textbf{(c)} Pad modulus sweep $k_h \in \{10^7, 10^8, 10^9\}\text{ N/m}^3$ vs. rigid baseline, confirming minimum chatter at $k_h = 10^8$--$10^9\text{ N/m}^3$.}
     \label{fig:franka_ablation}
 \end{figure*}
 
@@ -255,7 +293,7 @@ Tactile NE bal. [N] & \textbf{$1.53{\times}10^{-6}$} & $3.76{\times}10^{-6}$ \\
 
 \textbf{Limitations \& Future Work.} Elastomer compliance uses quasi-static cylindrical Winkler quadrature rather than continuum FEM pads, and our single-hand capstan sequence leaves untied turns rather than a closed knot. Next, we plan to (1) extend single-hand winding to \textbf{dual-arm autonomous manipulation} capable of bight pass-through and surgical knot tying, and (2) conduct \textbf{real-to-sim experiments} on physical Franka and MIDAS/PaXini hardware to identify where current contact, friction, and damping assumptions break down and determine which residuals should be modeled analytically or learned from real sensor logs.
 
-\IEEEtriggeratref{8}
+\IEEEtriggeratref{9}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \bibliographystyle{IEEEtran}

@@ -521,6 +521,46 @@ def generate_all() -> None:
     fig.savefig(FIGS_DIR / "verify_all_grid.png", dpi=220, bbox_inches="tight", pad_inches=0.08)
     plt.close(fig)
 
+    # 6. Cache verification arrays for fast re-plotting
+    np.savez(
+        DATA_DIR / "verification_data.npz",
+        v1_t=v1["t"],
+        v1_p_rod_x=v1["p_rod_x"],
+        v1_p_box_x=v1["p_box_x"],
+        v1_p_tot_x=v1["p_tot_x"],
+        v1_p0_x=np.array(v1["p0_x"]),
+        v1_max_rel_drift=np.array(v1["max_rel_drift"]),
+        v2_t=v2["t"],
+        v2_fz_load=v2["fz_load"],
+        v2_tau_y=v2["tau_y"],
+        v2_weight_N=np.array(v2["weight_N"]),
+        v2_tau_exact_Nm=np.array(v2["tau_exact_Nm"]),
+        v2_force_err_pct=np.array(v2["force_err_pct"]),
+        v2_torque_err_pct=np.array(v2["torque_err_pct"]),
+        v3_pad_kh=np.array(v3["pad_kh"]),
+        v3_pad_r=np.array(v3["pad_r"]),
+        v3_w=v3["w"],
+        v3_delta_sim_mm=v3["delta_sim_mm"],
+        v3_delta_exact_mm=v3["delta_exact_mm"],
+        v3_max_winkler_err_pct=np.array(v3["max_winkler_err_pct"]),
+        v3_d_vals=v3["d_vals"],
+        v3_cor_sim=v3["cor_sim"],
+        v3_cor_exact=v3["cor_exact"],
+        v3_d_curve=v3["d_curve"],
+        v3_cor_curve=v3["cor_curve"],
+        v3_max_cor_err_pct=np.array(v3["max_cor_err_pct"]),
+        v4_n_vals=v4["n_vals"],
+        v4_cantilever_ratios=v4["cantilever_ratios"],
+        v4_t_inc=v4["t_inc"],
+        v4_dx_18_mm=v4["dx_18_mm"],
+        v4_dx_35_mm=v4["dx_35_mm"],
+        v4_dx_35_exact_mm=v4["dx_35_exact_mm"],
+        v4_slide_err_pct=np.array(v4["slide_err_pct"]),
+    )
+
+    # 7. Publication-grade 2x2 verification figure (vector PDF + SVG + PNG)
+    make_pub_verification_fig(v1, v3, v4)
+
     summary = {
         "v1_coupling_momentum": {
             "max_rel_drift": v1["max_rel_drift"],
@@ -552,8 +592,133 @@ def generate_all() -> None:
         },
     }
     (DATA_DIR / "verification_summary.json").write_text(json.dumps(summary, indent=2))
-    print("Saved all verification PNGs and verification_summary.json cleanly.")
+    print("Saved all verification PNGs, fig_verification.{pdf,svg,png}, and verification_summary.json cleanly.")
+
+
+def make_pub_verification_fig(v1: dict, v3: dict, v4: dict) -> None:
+    pub_rc = {
+        "text.usetex": False,
+        "font.family": "serif",
+        "font.serif": ["cmr10", "DejaVu Serif"],
+        "mathtext.fontset": "cm",
+        "axes.formatter.use_mathtext": True,
+        "font.size": 8.5,
+        "axes.titlesize": 8.8,
+        "axes.titleweight": "bold",
+        "axes.labelsize": 8.5,
+        "xtick.labelsize": 8.0,
+        "ytick.labelsize": 8.0,
+        "legend.fontsize": 7.0,
+        "axes.spines.top": True,
+        "axes.spines.right": True,
+        "xtick.direction": "in",
+        "ytick.direction": "in",
+        "xtick.top": True,
+        "ytick.right": True,
+        "axes.edgecolor": "#1E293B",
+        "axes.linewidth": 0.75,
+        "pdf.fonttype": 42,
+        "svg.fonttype": "none",
+    }
+
+    def _style_leg(leg) -> None:
+        leg.get_frame().set_edgecolor("#1E293B")
+        leg.get_frame().set_linewidth(0.65)
+
+    with plt.rc_context(pub_rc):
+        fig = plt.figure(figsize=(7.16, 4.45))
+        gs = gridspec.GridSpec(2, 2, hspace=0.40, wspace=0.30)
+
+        # (a) Momentum Conservation
+        ax_a = fig.add_subplot(gs[0, 0])
+        t_ms = v1["t"] * 1e3
+        sc = 1e3
+        ax_a.plot(t_ms, v1["p_tot_x"] * sc, color=NAVY, lw=1.75, label=f"Total (drift $< {v1['max_rel_drift']*100:.4f}\\%$)")
+        ax_a.plot(t_ms, v1["p_rod_x"] * sc, color=RIGID, lw=1.45, label="DER Rod")
+        ax_a.plot(t_ms, v1["p_box_x"] * sc, color=HYDRO, lw=1.50, label="MuJoCo Box")
+        ax_a.axhline(v1["p0_x"] * sc, color=TEAL, ls="--", lw=1.15, label=f"Exact $p_0$ ({v1['p0_x']*sc:.1f} mN$\\cdot$s)")
+        ax_a.set_title("(a) Two-Way Coupling: Momentum Conservation", loc="left", color=NAVY)
+        ax_a.set_xlabel(r"Time, $t$ [ms]")
+        ax_a.set_ylabel(r"Momentum, $p_x$ [mN$\cdot$s]")
+        ax_a.set_xlim(0.0, t_ms[-1])
+        ax_a.set_ylim(-2.0, v1["p0_x"] * sc * 1.96)
+        _style_leg(ax_a.legend(loc="upper right", frameon=True, facecolor="#FFFFFF", framealpha=0.95, fontsize=6.6))
+
+        # (b) Hunt-Crossley Rebound
+        ax_b = fig.add_subplot(gs[0, 1])
+        ax_b.plot(v3["d_curve"], v3["cor_curve"], color=NAVY, lw=1.6, label="Analytical Hunt-Crossley")
+        ax_b.plot(v3["d_vals"], v3["cor_sim"], "s", color=TEAL, ms=5.2, mec="#1E293B", mew=0.6, label=f"Hydroelastic Sim (err {v3['max_cor_err_pct']:.1f}%)")
+        ax_b.set_title("(b) Hydroelastic Pad: Hunt-Crossley Rebound", loc="left", color=NAVY)
+        ax_b.set_xlabel(r"Hunt-Crossley Damping, $d$ [s/m]")
+        ax_b.set_ylabel(r"Restitution, $v_{\mathrm{out}} / v_{\mathrm{in}}$")
+        ax_b.set_xlim(-0.15, 4.25)
+        ax_b.set_ylim(0.28, 1.08)
+        _style_leg(ax_b.legend(loc="upper right", frameon=True, facecolor="#FFFFFF", framealpha=0.95, fontsize=6.8))
+
+        # (c) Winkler Power Law
+        ax_c = fig.add_subplot(gs[1, 0])
+        w_dense = np.geomspace(v3["w"].min() * 0.75, v3["w"].max() * 1.35, 120)
+        d_dense_mm = ((3.0 * w_dense / (4.0 * v3["pad_kh"] * np.sqrt(2.0 * v3["pad_r"]))) ** (2.0 / 3.0)) * 1e3
+        ax_c.loglog(w_dense, d_dense_mm, color=NAVY, lw=1.6, label=r"Analytical Winkler $\delta \propto w^{2/3}$")
+        ax_c.loglog(v3["w"], v3["delta_sim_mm"], "o", color=HYDRO, ms=5.2, mec="#1E293B", mew=0.6, label=f"Hydroelastic Sim (err {v3['max_winkler_err_pct']:.3f}%)")
+        ax_c.set_title(r"(c) Hydroelastic: Winkler Law ($E_{\mathrm{pad}}=c\delta^{5/2}$)", loc="left", color=NAVY)
+        ax_c.set_xlabel(r"Line Load, $w$ [N/m]")
+        ax_c.set_ylabel(r"Penetration Depth, $\delta$ [mm]")
+        _style_leg(ax_c.legend(loc="upper left", frameon=True, facecolor="#FFFFFF", framealpha=0.95, fontsize=6.8))
+
+        # (d) Coulomb Inclined Plane
+        ax_d = fig.add_subplot(gs[1, 1])
+        ax_d.plot(v4["t_inc"], v4["dx_35_exact_mm"], color=NAVY, lw=1.7, ls="--", label=r"Exact Slide $35^\circ$ ($> \arctan\mu$)")
+        ax_d.plot(v4["t_inc"], v4["dx_35_mm"], color=RIGID, lw=1.55, label=f"DER Slide $35^\\circ$ (err {v4['slide_err_pct']:.1f}%)")
+        ax_d.plot(v4["t_inc"], v4["dx_18_mm"], color=TEAL, lw=1.6, label=r"DER Stick $18^\circ$ ($< \arctan\mu$)")
+        ax_d.set_title(r"(d) Coulomb Friction: Stick vs. Slide ($\mu=0.5$)", loc="left", color=NAVY)
+        ax_d.set_xlabel(r"Release Time, $t$ [s]")
+        ax_d.set_ylabel(r"Displacement, $\Delta x$ [mm]")
+        ax_d.set_xlim(0.0, v4["t_inc"][-1])
+        ax_d.set_ylim(-5.0, v4["dx_35_exact_mm"][-1] * 1.24)
+        _style_leg(ax_d.legend(loc="upper left", frameon=True, facecolor="#FFFFFF", framealpha=0.95, fontsize=6.8))
+
+        for ext in ("pdf", "svg", "png"):
+            fig.savefig(FIGS_DIR / f"fig_verification.{ext}", dpi=300, bbox_inches="tight", pad_inches=0.04)
+        plt.close(fig)
+        pdf_kb = (FIGS_DIR / "fig_verification.pdf").stat().st_size / 1024.0
+        print(f"Saved {FIGS_DIR / 'fig_verification'}.{{pdf,svg,png}} ({pdf_kb:.1f} KB)")
 
 
 if __name__ == "__main__":
-    generate_all()
+    if "--plot-only" in sys.argv:
+        d = np.load(DATA_DIR / "verification_data.npz")
+        v1 = {
+            "t": d["v1_t"],
+            "p_rod_x": d["v1_p_rod_x"],
+            "p_box_x": d["v1_p_box_x"],
+            "p_tot_x": d["v1_p_tot_x"],
+            "p0_x": float(d["v1_p0_x"]),
+            "max_rel_drift": float(d["v1_max_rel_drift"]),
+        }
+        v3 = {
+            "pad_kh": float(d["v3_pad_kh"]),
+            "pad_r": float(d["v3_pad_r"]),
+            "w": d["v3_w"],
+            "delta_sim_mm": d["v3_delta_sim_mm"],
+            "delta_exact_mm": d["v3_delta_exact_mm"],
+            "max_winkler_err_pct": float(d["v3_max_winkler_err_pct"]),
+            "d_vals": d["v3_d_vals"],
+            "cor_sim": d["v3_cor_sim"],
+            "cor_exact": d["v3_cor_exact"],
+            "d_curve": d["v3_d_curve"],
+            "cor_curve": d["v3_cor_curve"],
+            "max_cor_err_pct": float(d["v3_max_cor_err_pct"]),
+        }
+        v4 = {
+            "n_vals": d["v4_n_vals"],
+            "cantilever_ratios": d["v4_cantilever_ratios"],
+            "t_inc": d["v4_t_inc"],
+            "dx_18_mm": d["v4_dx_18_mm"],
+            "dx_35_mm": d["v4_dx_35_mm"],
+            "dx_35_exact_mm": d["v4_dx_35_exact_mm"],
+            "slide_err_pct": float(d["v4_slide_err_pct"]),
+        }
+        make_pub_verification_fig(v1, v3, v4)
+    else:
+        generate_all()

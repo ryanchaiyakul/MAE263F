@@ -46,22 +46,29 @@ BG_SOFT = "#F8FAFC"
 
 plt.rcParams.update(
     {
+        "text.usetex": False,
         "font.family": "serif",
-        "font.serif": ["DejaVu Serif", "Times New Roman"],
-        "mathtext.fontset": "stix",
-        "font.size": 8.0,
-        "axes.titlesize": 8.8,
+        "font.serif": ["cmr10", "DejaVu Serif"],
+        "mathtext.fontset": "cm",
+        "axes.formatter.use_mathtext": True,
+        "font.size": 8.5,
+        "axes.titlesize": 9.0,
         "axes.titleweight": "bold",
-        "axes.labelsize": 8.0,
-        "xtick.labelsize": 7.2,
-        "ytick.labelsize": 7.2,
-        "legend.fontsize": 7.2,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.edgecolor": "#475569",
+        "axes.labelsize": 8.5,
+        "xtick.labelsize": 8.0,
+        "ytick.labelsize": 8.0,
+        "legend.fontsize": 8.0,
+        "axes.spines.top": True,
+        "axes.spines.right": True,
+        "xtick.direction": "in",
+        "ytick.direction": "in",
+        "xtick.top": True,
+        "ytick.right": True,
+        "axes.edgecolor": "#1E293B",
         "axes.linewidth": 0.75,
         "pdf.fonttype": 42,
         "ps.fonttype": 42,
+        "svg.fonttype": "none",
         "savefig.dpi": 300,
     }
 )
@@ -69,11 +76,12 @@ plt.rcParams.update(
 
 def _save(fig: plt.Figure, stem: str) -> None:
     FIGS_DIR.mkdir(parents=True, exist_ok=True)
-    for ext in ("pdf", "png"):
+    for ext in ("pdf", "svg", "png"):
         out = FIGS_DIR / f"{stem}.{ext}"
-        fig.savefig(out, dpi=300, bbox_inches="tight", pad_inches=0.05)
+        fig.savefig(out, dpi=300, bbox_inches="tight", pad_inches=0.04)
     plt.close(fig)
-    print(f"Saved {FIGS_DIR / stem}.{{pdf,png}}")
+    pdf_kb = (FIGS_DIR / f"{stem}.pdf").stat().st_size / 1024.0
+    print(f"Saved {FIGS_DIR / stem}.{{pdf,svg,png}} ({pdf_kb:.1f} KB)")
 
 
 def _box(ax, x, y, w, h, fc="#FFFFFF", ec=NAVY, lw=1.1, r=0.025, zorder=2):
@@ -92,134 +100,153 @@ def _box(ax, x, y, w, h, fc="#FFFFFF", ec=NAVY, lw=1.1, r=0.025, zorder=2):
 
 
 # ---------------------------------------------------------------------------
-# Figure 1: Method Overview & Bottom-Pad Thin-DLO Cross-Section Contrast
+# Figure 1: Method Overview (Slide 2 R-S-R + Slide 3 Cross-Section Contrast)
 # ---------------------------------------------------------------------------
 def make_fig1() -> None:
-    fig = plt.figure(figsize=(7.16, 3.35))
-    gs = gridspec.GridSpec(1, 2, width_ratios=[1.0, 1.06], wspace=0.12)
+    fig = plt.figure(figsize=(7.16, 3.25))
+    gs = gridspec.GridSpec(1, 2, width_ratios=[1.14, 0.96], wspace=0.10)
 
-    # ---- Panel (a): Two-Way R-S-R Predictor-Corrector Coupling ----
+    # ---- Panel (a): 3-Step R-S-R Predictor-Corrector Coupling (matching Slide 2) ----
     ax = fig.add_subplot(gs[0, 0])
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.axis("off")
-    ax.set_title("(a) R-S-R Predictor-Corrector Coupling", pad=6, loc="left", color=NAVY, fontsize=8.2)
+    ax.set_title("(a) R-S-R Predictor-Corrector Step ($\\Delta t$)", pad=6, loc="left", color=NAVY, fontsize=9.0)
 
-    _box(ax, 0.01, 0.02, 0.98, 0.94, fc=BG_SOFT, ec=BORDER, lw=0.9, r=0.025, zorder=1)
+    _box(ax, 0.01, 0.02, 0.98, 0.95, fc=BG_SOFT, ec=BORDER, lw=0.9, r=0.025, zorder=1)
 
-    _box(ax, 0.05, 0.67, 0.90, 0.24, fc="#FFFFFF", ec=NAVY, lw=1.15, r=0.02, zorder=3)
-    ax.text(0.50, 0.85, "SolverMuJoCo (Articulated Robot)", ha="center", va="center", fontweight="bold", color=NAVY, fontsize=7.8)
+    # 1. Rigid Predictor R (top-left)
+    _box(ax, 0.035, 0.69, 0.44, 0.24, fc="#FFFFFF", ec=NAVY, lw=1.2, r=0.02, zorder=3)
+    ax.text(0.255, 0.875, r"1. Rigid Predictor $R$ ($\Delta t$)", ha="center", va="center", fontweight="bold", color=NAVY, fontsize=7.3)
     ax.text(
-        0.50,
-        0.745,
-        "Franka FR3 (9-DOF) or MIDAS Hand (22-DOF)\n"
-        r"Predictor $R(\Delta t, F^{n-1})$ & Corrector $R(\Delta t, F^n)$",
+        0.255,
+        0.795,
+        r"MuJoCo servos (lagged $F^{n-1}$)",
         ha="center",
         va="center",
         color=SLATE,
-        fontsize=5.8,
+        fontsize=6.0,
     )
-
-    _box(ax, 0.05, 0.12, 0.90, 0.31, fc=HYDRO_LIGHT, ec=HYDRO, lw=1.15, r=0.02, zorder=3)
-    ax.text(0.50, 0.375, "SolverDiSMech (DER + 6-DOF ProxyArm)", ha="center", va="center", fontweight="bold", color=NAVY, fontsize=7.0)
     ax.text(
-        0.50,
-        0.235,
-        r"Implicit SPD: $(M/\Delta t^2 + H_{\mathrm{DER}}^+ + H_{\mathrm{cont}})\,\Delta v = -g$" "\n"
-        "• DER Elasticity + Barrier Contact + Friction\n"
-        r"• ProxyArm ($\mathbf{M}_b$) + Hydroelastic Contact Pads",
+        0.255,
+        0.730,
+        r"Predicted pose $\mathbf{z}_{\mathrm{pred}}$",
         ha="center",
         va="center",
-        color="#0F172A",
-        fontsize=5.8,
-    )
-
-    ax.add_patch(FancyArrowPatch((0.26, 0.66), (0.26, 0.44), arrowstyle="-|>,head_length=5,head_width=3.0", color=NAVY, lw=1.4, zorder=4))
-    _box(ax, 0.03, 0.495, 0.45, 0.11, fc="#FFFFFF", ec=NAVY, lw=0.75, r=0.015, zorder=5)
-    ax.text(0.255, 0.55, r"1. Sync + Rewind $F^{n-1}$ ($\mathbf{M}_b$)", ha="center", va="center", fontsize=5.3, color=NAVY, zorder=6)
-
-    ax.add_patch(FancyArrowPatch((0.74, 0.44), (0.74, 0.66), arrowstyle="-|>,head_length=5,head_width=3.0", color=TEAL, lw=1.4, zorder=4))
-    _box(ax, 0.52, 0.495, 0.45, 0.11, fc="#FFFFFF", ec=TEAL, lw=0.75, r=0.015, zorder=5)
-    ax.text(0.745, 0.55, r"2. Wrench $F^n = \mathbf{M}_b\Delta z/\Delta t^2$", ha="center", va="center", fontsize=5.3, color="#065F46", zorder=6)
-
-    ax.text(
-        0.50,
-        0.065,
-        r"Predictor–Corrector ($\Delta t$)  |  Effective Inertia $\mathbf{M}_b$",
-        ha="center",
-        va="center",
-        fontsize=5.5,
-        color=NAVY,
+        color=HYDRO,
         fontweight="bold",
+        fontsize=6.4,
     )
 
-    # ---- Panel (b): Cross-Section (Pad on Bottom, Dramatically Thinner DLO on Top) ----
+    # 3. Rigid Corrector R (top-right)
+    _box(ax, 0.525, 0.69, 0.44, 0.24, fc="#FFFFFF", ec=NAVY, lw=1.2, r=0.02, zorder=3)
+    ax.text(0.745, 0.875, r"3. Rigid Corrector $R$ ($\Delta t$)", ha="center", va="center", fontweight="bold", color=NAVY, fontsize=7.3)
+    ax.text(
+        0.745,
+        0.795,
+        r"Re-solve MuJoCo with $F^n$",
+        ha="center",
+        va="center",
+        color=SLATE,
+        fontsize=6.0,
+    )
+    ax.text(
+        0.745,
+        0.730,
+        "Same-step state (no lag)",
+        ha="center",
+        va="center",
+        color=TEAL,
+        fontweight="bold",
+        fontsize=6.4,
+    )
+
+    # Down arrow (R -> S)
+    ax.add_patch(
+        FancyArrowPatch((0.255, 0.69), (0.255, 0.42), arrowstyle="-|>,head_length=5,head_width=3.0", color=NAVY, lw=1.5, zorder=4)
+    )
+    _box(ax, 0.035, 0.495, 0.44, 0.135, fc="#FFFFFF", ec=NAVY, lw=0.85, r=0.016, zorder=5)
+    ax.text(0.255, 0.585, r"Sync & Rewind $F^{n-1}$ ($R \to S$)", ha="center", va="center", fontweight="bold", fontsize=6.0, color=NAVY, zorder=6)
+    ax.text(0.255, 0.530, r"Pose, $\mathbf{v}^*$, $\mathbf{M}_b \to$ 6-DOF Proxy", ha="center", va="center", fontsize=5.9, color=SLATE, zorder=6)
+
+    # Up arrow (S -> R)
+    ax.add_patch(
+        FancyArrowPatch((0.745, 0.42), (0.745, 0.69), arrowstyle="-|>,head_length=5,head_width=3.0", color=TEAL, lw=1.5, zorder=4)
+    )
+    _box(ax, 0.525, 0.495, 0.44, 0.135, fc="#FFFFFF", ec=TEAL, lw=0.85, r=0.016, zorder=5)
+    ax.text(0.745, 0.585, r"Harvest Wrench ($S \to R$)", ha="center", va="center", fontweight="bold", fontsize=6.0, color="#065F46", zorder=6)
+    ax.text(0.745, 0.530, r"$F^n = \mathbf{M}_b(\mathbf{z}_b - \mathbf{z}_{\mathrm{pred}})/\Delta t^2$", ha="center", va="center", fontsize=5.8, color=SLATE, zorder=6)
+
+    # 2. Implicit Soft Step S (bottom)
+    _box(ax, 0.04, 0.06, 0.92, 0.36, fc=HYDRO_LIGHT, ec=HYDRO, lw=1.3, r=0.02, zorder=3)
+    ax.text(0.50, 0.365, r"2. Implicit Soft Step $S$ ($\Delta t$)", ha="center", va="center", fontweight="bold", color=NAVY, fontsize=8.0, zorder=4)
+    _box(ax, 0.08, 0.21, 0.84, 0.11, fc="#FFFFFF", ec=HYDRO, lw=0.95, r=0.015, zorder=4)
+    ax.text(0.50, 0.265, "DER  +  Contact  +  Friction", ha="center", va="center", fontweight="bold", color="#0F172A", fontsize=7.6, zorder=5)
+    p_dash = _box(ax, 0.08, 0.085, 0.84, 0.10, fc="#E0F2FE", ec=HYDRO, lw=0.85, r=0.015, zorder=4)
+    p_dash.set_linestyle("--")
+    ax.text(0.50, 0.135, "Solved jointly with 6-DOF proxy & hydroelastic pads", ha="center", va="center", fontweight="bold", color=NAVY, fontsize=6.5, zorder=5)
+
+    # ---- Panel (b): Decluttered Cross-Section (matching Slide 3) ----
     ax2 = fig.add_subplot(gs[0, 1])
     ax2.set_xlim(0, 1)
     ax2.set_ylim(0, 1)
-    ax2.set_aspect("equal")
     ax2.axis("off")
-    ax2.set_title("(b) Cross-Section: Wide Fingertip vs. Thin DLO", pad=6, loc="left", color=NAVY, fontsize=8.4)
+    ax2.set_title("(b) Rigid vs. Hydroelastic Contact", pad=6, loc="left", color=NAVY, fontsize=9.0)
 
-    # Top half: Rigid Point Contact
-    _box(ax2, 0.01, 0.52, 0.98, 0.44, fc=RIGID_LIGHT, ec=RIGID, lw=1.0, r=0.025, zorder=1)
-    ax2.text(0.04, 0.905, "Rigid Point Contact", ha="left", va="center", fontweight="bold", color=RIGID, fontsize=7.6)
-    _box(ax2, 0.05, 0.555, 0.40, 0.075, fc="#64748B", ec="#334155", lw=0.9, r=0.01, zorder=2)
-    ax2.text(0.25, 0.592, "Rigid Fingertip Face", ha="center", va="center", color="#FFFFFF", fontsize=6.0, fontweight="bold")
-    r_dlo = 0.028  # ~1/7 of fingertip width 0.40
-    ax2.add_patch(Circle((0.25, 0.63 + r_dlo), r_dlo, facecolor="#FDBA74", edgecolor="#C2410C", lw=1.1, zorder=4))
-    ax2.text(0.295, 0.675, "Thin DLO", color="#9A3412", fontsize=5.8, fontweight="bold", va="center")
-    ax2.scatter([0.25], [0.630], color="#DC2626", s=20, zorder=6)
-    ax2.add_patch(FancyArrowPatch((0.25, 0.630), (0.25, 0.855), arrowstyle="-|>,head_length=4.5,head_width=2.6", color="#DC2626", lw=1.7, zorder=5))
-    ax2.text(0.275, 0.825, "Single spike", color="#DC2626", fontsize=6.0, fontweight="bold", va="center")
-    ax2.text(
-        0.52,
-        0.715,
-        "• Wide jaw vs. thin DLO\n"
-        "• Single closest point\n"
-        "• Patch hops on segments\n"
-        "• High-freq. force chatter",
-        ha="left",
-        va="center",
-        fontsize=6.1,
-        color="#7C2D12",
+    # Top half: Rigid Contact
+    _box(ax2, 0.01, 0.53, 0.98, 0.44, fc="#FFF6F2", ec=RIGID, lw=1.1, r=0.025, zorder=1)
+    ax2.text(0.50, 0.92, "Rigid Contact", ha="center", va="center", fontweight="bold", color=RIGID, fontsize=8.5)
+    _box(ax2, 0.12, 0.575, 0.76, 0.10, fc="#475569", ec="#1E293B", lw=0.95, r=0.014, zorder=2)
+    ax2.text(0.50, 0.625, "Rigid Fingertip", ha="center", va="center", color="#FFFFFF", fontsize=7.4, fontweight="bold", zorder=3)
+
+    # Keep circle circular in display coordinates using figure/axes aspect
+    ax_aspect = (3.25 / (7.16 * (0.96 / 2.10)))  # height / width in inches
+    from matplotlib.patches import Ellipse
+
+    r_y = 0.036
+    r_x = r_y * ax_aspect
+    cy_r = 0.675 + r_y
+    ax2.add_patch(Ellipse((0.50, cy_r), 2 * r_x, 2 * r_y, facecolor="#FB923C", edgecolor="#9A3412", lw=1.2, zorder=4))
+    ax2.scatter([0.50], [0.675], color="#DC2626", s=26, zorder=6)
+    ax2.add_patch(
+        FancyArrowPatch((0.50, 0.675), (0.50, 0.875), arrowstyle="-|>,head_length=5.5,head_width=3.2", color="#DC2626", lw=1.9, zorder=5)
     )
+    ax2.text(0.455, 0.835, r"$F_{\mathrm{point}}$", ha="right", va="center", fontsize=8.2, fontweight="bold", color="#DC2626")
 
-    # Bottom half: Hydroelastic Pad on bottom + DLO indenting
-    _box(ax2, 0.01, 0.02, 0.98, 0.46, fc=HYDRO_LIGHT, ec=HYDRO, lw=1.0, r=0.025, zorder=1)
-    ax2.text(0.04, 0.43, r"Hydroelastic Elastomer Pad ($E_{\mathrm{pad}} = c\,\delta^{5/2}$)", ha="left", va="center", fontweight="bold", color=HYDRO, fontsize=7.6)
-    _box(ax2, 0.05, 0.050, 0.40, 0.048, fc="#334155", ec="#1E293B", lw=0.8, r=0.008, zorder=2)
-    ax2.text(0.25, 0.074, "Rigid Core", ha="center", va="center", color="#FFFFFF", fontsize=5.7, fontweight="bold", zorder=3)
+    # Bottom half: Hydroelastic Pad
+    _box(ax2, 0.01, 0.02, 0.98, 0.47, fc="#EFF9FD", ec=HYDRO, lw=1.1, r=0.025, zorder=1)
+    ax2.text(0.50, 0.44, "Hydroelastic Pad", ha="center", va="center", fontweight="bold", color=HYDRO, fontsize=8.5)
+    _box(ax2, 0.12, 0.055, 0.76, 0.062, fc="#334155", ec="#1E293B", lw=0.9, r=0.012, zorder=2)
+    ax2.text(0.50, 0.086, "Rigid Core", ha="center", va="center", color="#E2E8F0", fontsize=7.0, fontweight="bold", zorder=3)
 
-    # Deformed soft pad profile beneath tiny circular DLO
-    px = np.linspace(0.05, 0.45, 160)
-    cx, cy_dlo = 0.25, 0.212
-    indent = np.exp(-((px - cx) / 0.055) ** 2) * 0.024
-    py_top = 0.205 - indent
-    ax2.fill_between(px, 0.098, py_top, color="#7DD3FC", edgecolor=HYDRO, lw=0.95, zorder=2)
-    ax2.plot([0.05, 0.45], [0.098, 0.098], "--", color="#DC2626", lw=0.8, zorder=3)
-    ax2.add_patch(Circle((cx, cy_dlo), r_dlo, facecolor="#FB923C", edgecolor="#9A3412", lw=1.1, zorder=4))
-    ax2.text(0.145, 0.262, "Thin DLO", ha="center", va="center", color="#0C4A6E", fontsize=5.8, fontweight="bold")
-    for ox in (-0.030, -0.015, 0.0, 0.015, 0.030):
-        bx = cx + ox
-        by = 0.205 - np.exp(-(ox / 0.055) ** 2) * 0.024
-        l_arr = 0.055 * (1.0 - 0.55 * (abs(ox) / 0.035))
+    y_pad_top = 0.240
+    px = np.linspace(0.12, 0.88, 220)
+    indent = np.exp(-((px - 0.50) / 0.072) ** 2) * 0.048
+    py_pad = y_pad_top - indent
+    ax2.fill_between(px, 0.117, py_pad, color="#7DD3FC", edgecolor=HYDRO, lw=1.05, zorder=2)
+    ax2.plot([0.12, 0.88], [y_pad_top, y_pad_top], "--", color=HYDRO, lw=0.95, zorder=3)
+    ax2.plot([0.12, 0.88], [0.117, 0.117], "--", color="#DC2626", lw=0.85, zorder=3)
+    ax2.text(0.24, 0.178, "Soft Pad", ha="center", va="center", color="#0C4A6E", fontsize=7.2, fontweight="bold", zorder=3)
+
+    cy_h = y_pad_top - 0.047 + r_y
+    ax2.add_patch(Ellipse((0.50, cy_h), 2 * r_x, 2 * r_y, facecolor="#FB923C", edgecolor="#9A3412", lw=1.2, zorder=4))
+
+    for ox in np.linspace(-0.042, 0.042, 5):
+        bx = 0.50 + ox
+        by = y_pad_top - np.exp(-(ox / 0.072) ** 2) * 0.048
         ax2.add_patch(
-            FancyArrowPatch((bx, by - 0.004), (bx, by + l_arr), arrowstyle="-|>,head_length=3.0,head_width=1.8", color=HYDRO, lw=1.15, zorder=5)
+            FancyArrowPatch(
+                (bx, by),
+                (bx, y_pad_top),
+                arrowstyle="-|>,head_length=3.2,head_width=2.0",
+                shrinkA=0,
+                shrinkB=0,
+                color=HYDRO,
+                lw=1.25,
+                zorder=5,
+            )
         )
-
-    ax2.text(
-        0.52,
-        0.220,
-        r"$E_{\mathrm{pad}}=\frac{8}{15}k_h\sqrt{2r}\,\delta^{5/2}$" "\n"
-        "• Distributed Winkler patch\n"
-        "• Hunt-Crossley damping\n"
-        "• Smooth hold & sliding",
-        ha="left",
-        va="center",
-        fontsize=6.0,
-        color="#0C4A6E",
-    )
+    ax2.text(0.50, 0.345, r"$p = k_h\,\delta$", ha="center", va="center", fontsize=8.2, fontweight="bold", color=HYDRO)
 
     _save(fig, "fig1_method_overview")
 
@@ -313,10 +340,10 @@ def make_slide3_contact_fig() -> None:
 # ---------------------------------------------------------------------------
 def make_fig2() -> None:
     frames = [
-        ("franka_k1.png", "(a) Approach (0.8 s)", "Open TCP -> cable mid-span", NAVY),
-        ("franka_k2.png", "(b) Hydro. Pinch (2.2 s)", r"$F_n=4.37$ N | $0.005\%$ chatter", HYDRO),
-        ("franka_k3.png", "(c) Lift & Carry (4.0 s)", r"Lift $F_z \approx mg$ | zero slip", HYDRO),
-        ("franka_k4.png", "(d) Target Place (5.4 s)", "Err = 0.13 cm | 5.5x calmer", TEAL),
+        ("franka_k1.png", "(a) Approach (0.8 s)", r"Open TCP $\to$ cable mid-span", NAVY),
+        ("franka_k2.png", "(b) Hydro. Pinch (2.2 s)", r"$F_n=4.37$ N, $0.005\%$ chatter", HYDRO),
+        ("franka_k3.png", "(c) Lift & Carry (4.0 s)", r"Lift $F_z \approx mg$, zero slip", HYDRO),
+        ("franka_k4.png", "(d) Target Place (5.4 s)", r"Err $= 0.13$ cm, $5.5\times$ calmer", TEAL),
     ]
     fig, axes = plt.subplots(1, 4, figsize=(7.16, 2.15), gridspec_kw={"wspace": 0.05})
     for ax, (fname, title, badge, col) in zip(axes, frames):
@@ -334,59 +361,53 @@ def make_fig2() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Figure 3: Franka Force Chatter, Carry Lift, & Pad Modulus Study (No Gradients/Unconv.)
+# Figure 3: Franka Baseline Force Chatter, Carry Lift, & Pad Modulus Sweep
 # ---------------------------------------------------------------------------
 def make_fig3() -> None:
     npz = np.load(DATA_DIR / "franka_ablation.npz", allow_pickle=False)
     summary = json.loads((DATA_DIR / "franka_summary.json").read_text())
     pa = summary["part_a"]
 
-    fig = plt.figure(figsize=(7.16, 2.35))
-    gs = gridspec.GridSpec(1, 3, width_ratios=[1.12, 1.12, 0.96], wspace=0.42)
+    fig = plt.figure(figsize=(7.16, 2.38))
+    gs = gridspec.GridSpec(1, 3, width_ratios=[1.12, 1.12, 0.96], wspace=0.40)
 
-    t = npz["hydro_kp20k_ss01_t"]
-
-    # ---- Panel (a): Steady-Hold Grip Force Chatter ----
-    ax_a = fig.add_subplot(gs[0, 0])
+    t = npz["hydro_1e8_t"]
     mh = (t >= 3.30) & (t <= 4.70)
-    dfn_r = npz["rigid_kp20k_ss01_fn_mean"][mh] - pa["rigid_kp20k_ss01"]["fn_mean_N"]
-    dfn_h = npz["hydro_kp20k_ss01_fn_mean"][mh] - pa["hydro_kp20k_ss01"]["fn_mean_N"]
-    ax_a.plot(t[mh], dfn_r, color=RIGID, lw=1.1, label=f"Rigid (p2p {pa['rigid_kp20k_ss01']['fn_p2p_N']:.3f} N)")
-    ax_a.plot(t[mh], dfn_h, color=HYDRO, lw=1.45, label=f"Hydro. (p2p {pa['hydro_kp20k_ss01']['fn_p2p_N']:.3f} N)")
-    ax_a.axhline(0.0, color="#64748B", lw=0.6, ls=":")
-    ax_a.set_title("(a) Stiff-Servo Hold Chatter", loc="left", color=NAVY, fontsize=8.0)
-    ax_a.set_xlabel("Time [s]")
-    ax_a.set_ylabel("Force Ripple $\\Delta F_n$ [N]")
-    ax_a.set_xlim(3.30, 4.70)
-    ax_a.set_ylim(-0.26, 0.30)
-    ax_a.grid(alpha=0.25, lw=0.5)
-    ax_a.legend(loc="upper right", frameon=True, facecolor="#FFFFFF", framealpha=0.94, edgecolor=BORDER, fontsize=5.9)
 
-    # ---- Panel (b): Vertical Carry Lift Force vs Weight ----
+    def _style_leg(leg) -> None:
+        leg.get_frame().set_edgecolor("#1E293B")
+        leg.get_frame().set_linewidth(0.65)
+
+    # ---- Panel (a): Hold Grip Force Chatter (Baseline Servo, matching Slide 4) ----
+    ax_a = fig.add_subplot(gs[0, 0])
+    dfn_r = (npz["rigid_fn_mean"][mh] - pa["rigid"]["fn_mean_N"]) * 1e3
+    dfn_h = (npz["hydro_1e8_fn_mean"][mh] - pa["hydro_1e8"]["fn_mean_N"]) * 1e3
+    ax_a.plot(t[mh], dfn_r, color=RIGID, lw=1.15, label="Rigid (6.8 mN p2p)")
+    ax_a.plot(t[mh], dfn_h, color=HYDRO, lw=1.45, label="Hydro. (1.8 mN p2p)")
+    ax_a.axhline(0.0, color="#64748B", lw=0.6, ls=":")
+    ax_a.set_title("(a) Hold Grip Force Chatter", loc="left", color=NAVY, fontsize=8.5)
+    ax_a.set_xlabel(r"Hold Time, $t$ [s]")
+    ax_a.set_ylabel(r"Force Ripple, $\Delta F_n$ [mN]")
+    ax_a.set_xlim(3.30, 4.70)
+    ax_a.set_ylim(-3.6, 6.4)
+    leg_a = ax_a.legend(loc="upper right", frameon=True, facecolor="#FFFFFF", framealpha=0.95, fontsize=6.8)
+    _style_leg(leg_a)
+
+    # ---- Panel (b): Carry Vertical Lift Force (Baseline Servo, matching Slide 4) ----
     ax_b = fig.add_subplot(gs[0, 1])
-    m_hold = (t >= 3.25) & (t <= 4.75)
-    fz_r_h = npz["rigid_kp20k_ss01_fz_lift"][m_hold] * 1e3
-    fz_h_h = npz["hydro_kp20k_ss01_fz_lift"][m_hold] * 1e3
-    mg_mn = pa["hydro_kp20k_ss01"]["weight_N"] * 1e3
-    ax_b.plot(t[m_hold], fz_r_h, color=RIGID, lw=1.05, alpha=0.92, label="Rigid (703 mN p2p)")
-    ax_b.plot(t[m_hold], fz_h_h, color=HYDRO, lw=1.45, label="Hydro. (324 mN p2p)")
-    ax_b.axhline(mg_mn, color=TEAL, ls="--", lw=1.1, label=f"$mg = {mg_mn:.1f}$ mN")
-    ax_b.set_title("(b) Carry Lift Force $F_z$", loc="left", color=NAVY, fontsize=8.0)
-    ax_b.set_xlabel("Time [s]")
-    ax_b.set_ylabel("Vertical Lift $F_z$ [mN]")
-    ax_b.set_xlim(3.25, 4.75)
-    ax_b.set_ylim(-380, 480)
-    ax_b.grid(alpha=0.25, lw=0.5)
-    ax_b.legend(loc="upper right", frameon=True, facecolor="#FFFFFF", framealpha=0.94, edgecolor=BORDER, fontsize=5.8)
-    ax_b.text(
-        0.04,
-        0.05,
-        f"Pinch impact spike:\nRigid {float(npz['rigid_kp20k_ss01_fz_lift'].min()):.1f} N vs Hydro {float(npz['hydro_kp20k_ss01_fz_lift'].min()):.1f} N",
-        transform=ax_b.transAxes,
-        fontsize=5.6,
-        color=NAVY,
-        bbox={"boxstyle": "round,pad=0.22", "facecolor": BG_SOFT, "edgecolor": BORDER, "lw": 0.6},
-    )
+    fz_r = npz["rigid_fz_lift"][mh] * 1e3
+    fz_h = npz["hydro_1e8_fz_lift"][mh] * 1e3
+    mg_mn = pa["hydro_1e8"]["weight_N"] * 1e3
+    ax_b.plot(t[mh], fz_r, color=RIGID, lw=1.10, alpha=0.92, label="Rigid (11.1 mN p2p)")
+    ax_b.plot(t[mh], fz_h, color=HYDRO, lw=1.45, label="Hydro. (11.6 mN p2p)")
+    ax_b.axhline(mg_mn, color=TEAL, ls="--", lw=1.15, label=f"$mg = {mg_mn:.1f}$ mN")
+    ax_b.set_title(r"(b) Carry Lift Force $F_z$", loc="left", color=NAVY, fontsize=8.5)
+    ax_b.set_xlabel(r"Hold Time, $t$ [s]")
+    ax_b.set_ylabel(r"Vertical Lift, $F_z$ [mN]")
+    ax_b.set_xlim(3.30, 4.70)
+    ax_b.set_ylim(18.0, 44.0)
+    leg_b = ax_b.legend(loc="upper right", frameon=True, facecolor="#FFFFFF", framealpha=0.95, fontsize=6.6)
+    _style_leg(leg_b)
 
     # ---- Panel (c): Foundation Modulus Sweep (Baseline Servo) ----
     ax_c = fig.add_subplot(gs[0, 2])
@@ -394,24 +415,24 @@ def make_fig3() -> None:
     chats = [pa["rigid"]["chatter_pct"], pa["hydro_1e7"]["chatter_pct"], pa["hydro_1e8"]["chatter_pct"], pa["hydro_1e9"]["chatter_pct"]]
     cols = [RIGID, "#7DD3FC", HYDRO, NAVY]
     xb = np.arange(len(cats))
-    bars = ax_c.bar(xb, chats, width=0.56, color=cols, edgecolor="#1E293B", lw=0.6)
+    bars = ax_c.bar(xb, chats, width=0.56, color=cols, edgecolor="#1E293B", lw=0.65)
     ax_c.set_xticks(xb)
-    ax_c.set_xticklabels(cats, fontsize=6.6)
-    ax_c.set_title("(c) Pad Modulus Sweep ($k_h$)", loc="left", color=NAVY, fontsize=8.0)
-    ax_c.set_xlabel("Contact Model / $k_h$ [N/m$^3$]")
+    ax_c.set_xticklabels(cats, fontsize=7.5)
+    ax_c.tick_params(axis="x", top=False)
+    ax_c.set_title(r"(c) Pad Modulus Sweep ($k_h$)", loc="left", color=NAVY, fontsize=8.5)
+    ax_c.set_xlabel(r"Model / $k_h$ [$\mathrm{N/m^3}$]")
     ax_c.set_ylabel("Hold Chatter [%]")
-    ax_c.set_ylim(0.0, 0.172)
-    ax_c.grid(axis="y", alpha=0.25, lw=0.5)
+    ax_c.set_ylim(0.0, 0.168)
     for rect, val in zip(bars, chats):
-        ax_c.text(rect.get_x() + rect.get_width() / 2, val + 0.004, f"{val:.4f}%", ha="center", va="bottom", fontsize=4.8, fontweight="bold")
+        ax_c.text(rect.get_x() + rect.get_width() / 2, val + 0.004, f"{val:.4f}%", ha="center", va="bottom", fontsize=5.8, fontweight="bold")
     ax_c.text(
-        0.74,
-        0.56,
-        "$k_h=10^8$:\n5.5x calmer\nthan Rigid",
+        0.73,
+        0.58,
+        "$k_h=10^8$:\n5.5$\\times$ calmer\nthan Rigid",
         transform=ax_c.transAxes,
         ha="center",
         va="center",
-        fontsize=5.7,
+        fontsize=6.5,
         color=HYDRO,
         bbox={"boxstyle": "round,pad=0.22", "facecolor": HYDRO_LIGHT, "edgecolor": HYDRO, "lw": 0.65},
     )
@@ -508,15 +529,15 @@ def make_fig4() -> None:
         ax.set_title(title, fontsize=6.6, fontweight="bold", color=col, pad=4)
         wdeg, pay, fsum, tst = _stat(mode, ts)
         if fname == "midas_k1.png":
-            txt = f"wrap {wdeg:.0f}° | F = {fsum:.1f} N (light)"
+            txt = f"wrap ${wdeg:.0f}^\\circ$, $F = {fsum:.1f}$ N (light)"
         elif fname in ("midas_k2.png", "midas_k3.png"):
-            txt = f"wrap {wdeg:.0f}° | slide {pay:.0f}mm | {fsum:.1f} N"
+            txt = f"wrap ${wdeg:.0f}^\\circ$, slide {pay:.0f} mm, {fsum:.1f} N"
         elif fname == "midas_k4.png":
-            txt = f"R={h_m['coil_radius_hold_mm']:.1f}mm | z={h_m['coil_z_spread_hold_mm']:.0f}mm | Ts {tst:.1f} N"
+            txt = f"$R={h_m['coil_radius_hold_mm']:.1f}$ mm, $z={h_m['coil_z_spread_hold_mm']:.0f}$ mm, $T_s={tst:.1f}$ N"
         elif fname == "midas_k5.png":
-            txt = f"F = {fsum:.1f} N | tail free (t={h_m['pullout_time_s']:.2f} s)"
+            txt = f"$F = {fsum:.1f}$ N, tail free ($t={h_m['pullout_time_s']:.2f}$ s)"
         else:
-            txt = f"F={fsum:.1f}N (1.9x) | {r_m['touch_hold_chatter_pct']:.1f}% chat."
+            txt = f"$F={fsum:.1f}$ N ($1.9\\times$), {r_m['touch_hold_chatter_pct']:.1f}% chat."
         ax.text(
             0.03,
             0.04,
@@ -558,8 +579,8 @@ def make_fig5() -> None:
     l1 = ax_a.plot(th, npz["hydro_wrap_deg"], color=HYDRO, lw=1.55, label="Wrap $\\theta$ [deg]")
     ax_a.axhline(360.0, color="#64748B", ls=":", lw=0.8)
     ax_a.axhline(720.0, color="#64748B", ls=":", lw=0.8)
-    ax_a.text(0.18, 376.0, "360° (1 turn)", fontsize=5.8, color="#64748B")
-    ax_a.text(0.18, 736.0, "720° (2 turns)", fontsize=5.8, color="#64748B")
+    ax_a.text(0.18, 376.0, r"$360^\circ$ (1 turn)", fontsize=6.5, color="#64748B")
+    ax_a.text(0.18, 736.0, r"$720^\circ$ (2 turns)", fontsize=6.5, color="#64748B")
     ax_a.set_title("(a) Double-Wrap, Flat Seat & Pull-Out", loc="left", color=NAVY, fontsize=7.8)
     ax_a.set_xlabel("Time [s]")
     ax_a.set_ylabel("Wrap Angle [deg]", color=HYDRO)
@@ -636,12 +657,12 @@ def make_fig5() -> None:
         0.34,
         0.48,
         f"Hold $T_{{\\mathrm{{st}}}}$: {h_m['T_stand_load_hold_N']:.1f} N (pk {h_m['T_stand_load_hold_peak_N']:.1f})\n"
-        f"Ratio: {h_m['capstan_ratio']:.2f}$\\times$ | Z-span: {h_m['coil_z_spread_hold_mm']:.1f} mm\n"
+        f"Ratio: {h_m['capstan_ratio']:.2f}$\\times$, Z-span: {h_m['coil_z_spread_hold_mm']:.1f} mm\n"
         f"Pull-Out: {h_m['pullout_time_s']:.2f} s ($T_w$ pk {h_m['T_work_pullout_peak_N']:.1f} N)",
         transform=ax_c.transAxes,
         ha="center",
         va="center",
-        fontsize=5.5,
+        fontsize=6.0,
         color=NAVY,
         bbox={"boxstyle": "round,pad=0.22", "facecolor": BG_SOFT, "edgecolor": BORDER, "lw": 0.65},
     )
@@ -669,11 +690,11 @@ def make_fig5() -> None:
     ax_d.text(
         0.54,
         0.95,
-        f"self >= {h_m['min_self_gap_D']:.3f}D\n(rigid {r_m['min_self_gap_D']:.3f}D)",
+        f"self $\\geq {h_m['min_self_gap_D']:.3f}D$\n(rigid ${r_m['min_self_gap_D']:.3f}D$)",
         transform=ax_d.transAxes,
         ha="center",
         va="top",
-        fontsize=5.5,
+        fontsize=6.0,
         color=NAVY,
         bbox={"boxstyle": "round,pad=0.20", "facecolor": BG_SOFT, "edgecolor": BORDER, "lw": 0.65},
     )
