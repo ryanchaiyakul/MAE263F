@@ -680,6 +680,7 @@ def make_fig5() -> None:
     ax_d.set_ylim(0.35, 220.0)
     ax_d.set_xticks(xb)
     ax_d.set_xticklabels(cats, fontsize=6.4)
+    ax_d.set_ylabel("Metric Value [N or %]", labelpad=3)
     ax_d.set_title("(d) Hydro vs. Rigid Physical Metrics", loc="left", color=NAVY, fontsize=7.8)
     ax_d.grid(axis="y", alpha=0.25, lw=0.5)
     for rect in list(b1) + list(b2):
